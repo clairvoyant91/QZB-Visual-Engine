@@ -170,7 +170,17 @@ Jedes Drop-Preset kann `calm` (Breakdown-Look) und `build` (Ziel am Build-Ende) 
 - Manuell: ←/→, 1–8, A (Director an/aus).
 
 ### 4.4 Randomizer (erste Version)
-Basiswerte aus den Randomizer-Bereichen des Schemas (35 % bleiben Default), mindestens ein Generator dominant, 3–8 Routen aus einem kuratierten Pool musikalisch sinnvoller Paarungen; ruhige Zustände ohne harte Hit-Routen. Offen: Qualitäts-Check (zu dunkel/zu hell) und Bewertung/Speichern.
+Basiswerte aus den Randomizer-Bereichen des Schemas (35 % bleiben Default), mindestens ein Generator dominant, 3–8 Routen aus einem kuratierten Pool musikalisch sinnvoller Paarungen; ruhige Zustände ohne harte Hit-Routen.
+
+**v2 (Phase 2.5): Qualitäts-Check am gerenderten Bild.** Engine-Probe: dasselbe Composite zusätzlich in 64×36 rgba8 rendern, per `copyTextureToBuffer`/`mapAsync` zurücklesen → Luma-Mittel, Abdeckung (Anteil > 0.08), Clipping (> 0.92), Bewegung (mittlere Differenz zweier Messungen ~350 ms auseinander). Ablauf (`checkedRandom`, Grenzen in `QUALITY`): würfeln → 0.9 s einschwingen → messen; leer oder Abdeckung > 60 % → neu würfeln; zu dunkel/zu hell/Clipping → Belichtung auf Ziel-Luma 0.09 skalieren (×0.25…4) und nachmessen, greift das nicht → neu; keine Bewegung → neu. Max. 4 Versuche. Kommt die Messung nicht rechtzeitig (`probeTimeoutMs`, z. B. Tab im Hintergrund), bleibt das Preset ungeprüft. **Mutieren** (`mutatePreset`): ~30 % der Basiswerte um ±25 % ihres Randomizer-Bereichs verschieben, Routen-Beträge ±30 %, Palette selten.
+
+### 4.5 Editor + Preset-Speicher (seit Phase 2.5)
+- UI wird aus `PARAMS` erzeugt (Gruppen nach Präfix, Klartext-Labels `LABELS`); neue Parameter erscheinen automatisch.
+- Tabs **Drop / Breakdown / Build** schreiben in `base` / `calm` / `build`; in Breakdown/Build sind nur geänderte Regler Overrides (●, Doppelklick = entfernen). «Zustand vorschauen» setzt `src.preview` → erzwingt `sDrop/sBreak/sBuild` (Build mit Fortschritt 1).
+- Routen-Editor (Quelle, Ziel, Betrag, Kurve, nur in Zustand `st`, Abklingzeit `d`), Stempel pro Event, Akzent pro Preset, Paletten-Farben (global, `Engine.setPalette()` schreibt die Gradient-Map-Zeile live).
+- Director pausiert, solange der Editor offen ist.
+- Speicher: `localStorage` `qzb.presets.v1` (eigene Presets, `id`, `user`, `fav`) und `qzb.palettes.v1` (Paletten-Overrides). Eingebaute Presets bleiben im Code; «Speichern» legt davon eine eigene Kopie an, «Original» setzt zurück. Austausch/Backup über JSON kopieren/importieren. Director-Bank: alle · nur eigene · nur Favoriten.
+- Einschätzung: localStorage reicht für den Browser-Prototyp; ab Phase 3 (Desktop-Wrapper) Presets als Dateien in einem Ordner, damit sie versionierbar und zwischen Rechnern übertragbar sind.
 
 ## 5. Output & Steuerung
 
@@ -190,7 +200,7 @@ Basiswerte aus den Randomizer-Bereichen des Schemas (35 % bleiben Default), mind
 | **0** ✅ | Browser-Prototyp: Live-Input, Bänder, Onsets, BPM/Phase, Debug-Overlay, erster Feedback/Warp-Layer | Single-File-HTML |
 | **1** ✅ | Analyse robust: Kick/Snare-Klassifikation, Phrasen, Halftime; Evaluation gegen MIDI-Ground-Truth | Messbare Erkennungsqualität |
 | **2** ✅ Kern | Render-Engine: Feedback, Partikel, SDF, Bass-Ribbon, Post; Modulations-Matrix; Preset-Format; Director; Randomizer v1 (Typo gestrichen) | Erste Show-taugliche Szenen |
-| **2.5** | Editor (Farben, Presets, Routen – UI aus dem Schema), Randomizer mit Qualitäts-Check und Favoriten, Preset-Speicher | Eigene Presets ohne Code |
+| **2.5** ✅ | Editor (Farben, Presets, Routen – UI aus dem Schema), Randomizer mit Qualitäts-Check und Favoriten, Preset-Speicher | Eigene Presets ohne Code |
 | **3** | Desktop-Wrapper: Spout/NDI, OSC, MIDI, Link | Resolume-Integration |
 | **4** | Director, Preset-Bibliothek, Show-UI | Live-Einsatz |
 | **5** | Optional: ML-Klassifikator, nativer Port (Rust/wgpu) | Performance / Robustheit |
@@ -210,6 +220,7 @@ Basiswerte aus den Randomizer-Bereichen des Schemas (35 % bleiben Default), mind
 ## 8. Status-Log
 
 - 25.11.2026 – Konzept erstellt.
+- 25.11.2026 – **Phase 2.5**: Editor (UI aus dem Schema, Tabs Drop/Breakdown/Build mit Zustands-Vorschau, Routen, Stempel, Akzent, Paletten live), Preset-Speicher (localStorage, Favoriten, JSON-Export/-Import, Director-Bank), Randomizer v2 mit Bildmessung (Engine-Probe 64×36) + Belichtungskorrektur/Neu-Würfeln, Mutieren. Tasten E/M/S. Getestet mit SwiftShader: Speichern/Laden/Reload, Vorschau, Routen, Paletten, Probe-Werte plausibel (Luma 0.03–0.10 nach Korrektur, 1–3 Versuche). unklar: Probe-Latenz auf echter GPU (erwartet wenige Frames; in SwiftShader Sekunden). Analyse-Regression unverändert.
 - 25.11.2026 – **Phase 2.2**: Klassifikation v2 (3 Klassen, Track-Fingerabdrücke, DnB-Grammatik, gleichzeitige Hats, Pattern nach Lautstärke), Roller-Szenario, Grammatik-Selbsttest im Batch (Snare auf 2/4, Kick auf der 1, Ghosts/Hats pro Takt), globaler Akzent-Layer + Akzent-Regler. Zahlen siehe 2.6a/4.2b. Offen: Backbeat-Abdeckung echter Tracks > 90 % (Downbeat-Stabilität), Kick auf der 1 bei «Dreams To Dust» (10 %).
 - 25.11.2026 – **Phase 2.1** nach Feedback Thomas («zu mittig, zu klassisch, grimey/dark/analog-futuristisch, Breakdowns ruhig, Intensity-Regler»).
   - Engine: Bildfokus, analoge Felder, Event-Stempel, Analog-Composite, Master-Intensity (Schwarz bleibt schwarz), Kaleido/Spiegel-Fix, Zustands-Varianten calm/build + Breakdown-Dämpfung, Director-Modus «calm».

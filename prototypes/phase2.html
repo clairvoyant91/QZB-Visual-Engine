@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>QZB Visual Engine P2.2</title>
+<title>QZB Visual Engine P2.5</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&family=JetBrains+Mono&display=swap">
 <style>
@@ -36,6 +36,40 @@ button.primary{border-color:var(--acc)}
 #help{position:fixed;inset:auto 12px 112px auto;width:min(560px,calc(100vw - 24px));max-height:70vh;overflow:auto;background:rgba(0,0,0,.92);border:1px solid #333;border-radius:8px;padding:18px 20px;font-size:14px;line-height:1.5;z-index:5}
 #help h2{font-size:15px;margin:0 0 8px}#help p{margin:0 0 10px;color:#cfcfca}#help b{color:var(--ink)}
 #helpClose{position:absolute;top:8px;right:8px;min-height:32px;padding:0 10px}
+#ed{position:fixed;top:56px;right:12px;bottom:12px;width:min(400px,calc(100vw - 24px));overflow:auto;background:rgba(0,0,0,.9);border:1px solid #333;border-radius:8px;padding:12px 14px;font-size:13px;z-index:4;overscroll-behavior:contain}
+#ed .edHead{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;letter-spacing:.08em}
+#ed .edHead button{min-height:32px;padding:0 10px}
+#ed .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px}
+#ed .row>select,#ed .row>input[type=text]{flex:1 1 160px;min-height:36px;font-size:13px}
+#ed input[type=text],#ed input[type=number]{font:inherit;color:var(--ink);background:#111;border:1px solid #333;border-radius:6px;padding:0 8px;min-height:32px}
+#ed input[type=number]{width:72px}
+#ed button,#ed select{min-height:34px;padding:0 10px;font-size:13px}
+#ed .tab.on{border-color:var(--acc)}
+#ed .tags label,#ed .pv{display:inline-flex;gap:4px;align-items:center;color:#cfcfca}
+#ed .hint{color:var(--dim);margin:0 0 8px;font-size:12px}
+#ed details{border-top:1px solid #222;padding:6px 0}
+#ed summary{cursor:pointer;padding:6px 0;color:var(--ink);font-weight:600}
+#ed .prm{display:grid;grid-template-columns:120px minmax(0,1fr) 52px;gap:8px;align-items:center;min-height:28px}
+#ed .prm label{color:#bdbdb8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:default;user-select:none}
+#ed .prm.over label{color:var(--acc)}#ed .prm.over label::before{content:'● '}
+#ed .prm output,#ed .route output{font:12px 'JetBrains Mono',ui-monospace,monospace;color:var(--dim);text-align:right}
+#ed input[type=range]{width:100%;accent-color:var(--acc)}
+#ed .route{display:grid;gap:4px;padding:8px 0;border-bottom:1px solid #1a1a1a}
+#ed .route .r1{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto;gap:6px;align-items:center}
+#ed .route .r2{display:grid;grid-template-columns:minmax(0,1fr) 62px;gap:8px;align-items:center}
+#ed .route .r3{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#ed .route [data-del]{min-height:30px;padding:0 10px}
+#ed .route .dec{display:flex;gap:4px;align-items:center;color:var(--dim)}
+#ed .route select{min-height:30px;padding:0 6px;font-size:12px}
+#ed .stamp{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:4px 0}#ed .stamp>span{width:80px;color:#bdbdb8}
+#ed .stamp label{display:flex;gap:4px;align-items:center;color:var(--dim)}
+#ed .pals{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:8px}
+#ed .sw{min-height:26px;padding:0;border-radius:4px}#ed .sw.on{outline:2px solid var(--acc);outline-offset:1px}
+#ed .cols{display:flex;gap:6px;align-items:center}#ed input[type=color]{width:40px;height:32px;border:1px solid #333;background:#111;border-radius:4px;padding:2px}
+#ed .edFoot{border-top:1px solid #333;margin-top:8px;padding-top:10px}
+#ed .msg{color:var(--acc);font-size:12px;min-height:1.2em}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:rgba(0,0,0,.85);border:1px solid #333;border-radius:6px;padding:8px 14px;font-size:13px;z-index:6;pointer-events:none;transition:opacity .3s;opacity:0}
+#toast.on{opacity:1}
 .hidden{display:none!important}
 @media (prefers-reduced-motion:reduce){#hud{transition:none}}
 </style>
@@ -47,14 +81,14 @@ button.primary{border-color:var(--acc)}
 <div id="start">
   <div class="box">
     <h1>QZB Visual Engine</h1>
-    <p>Phase 2.2 · Snare/Kick/Hat-Erkennung v2, Akzent-Layer</p>
+    <p>Phase 2.5 · Editor, Preset-Speicher, geprüfter Zufall</p>
     <div class="btns">
       <button id="bLive" class="primary">Live-Input (Interface / Mikrofon)</button>
       <button id="bFile">Audio-Datei laden</button>
       <div class="row"><select id="scn" aria-label="Szenario"></select><button id="bTest">Testsignal starten</button></div>
     </div>
     <div id="msg"></div>
-    <small>← → Preset · 1–9 Preset direkt · A Director · X Zufalls-Preset · − / + Intensity · H Hilfe · D Overlay · T Tap · R Downbeat · [ ] Phase · F Vollbild · Esc Quelle</small>
+    <small>← → Preset · 1–9 Preset direkt · A Director · X Zufall · M Mutieren · S Favorit · E Editor · − / + Intensity · H Hilfe · D Overlay · T Tap · R Downbeat · [ ] Phase · F Vollbild · Esc Quelle</small>
   </div>
 </div>
 
@@ -63,7 +97,10 @@ button.primary{border-color:var(--acc)}
   <button id="hPrev">◀</button>
   <button id="hNext">▶</button>
   <button id="hAuto">Director</button>
-  <button id="hRnd">Zufall</button>
+  <button id="hRnd" title="Zufall mit Bildprüfung (X)">Zufall</button>
+  <button id="hMut" title="Variation des aktiven Presets (M)">Mutieren</button>
+  <button id="hFav" title="Als Favorit speichern (S)">★</button>
+  <button id="hEd" title="Editor (E)">Editor</button>
   <label class="int">Intensity <input id="int" type="range" min="0.25" max="4" step="0.05" value="1"> <span id="intV">1.00</span></label>
   <label class="int">Akzent <input id="acc" type="range" min="0" max="2" step="0.05" value="1"> <span id="accV">1.00</span></label>
   <button id="hHelp">?</button>
@@ -74,6 +111,8 @@ button.primary{border-color:var(--acc)}
   <button id="hSrc">Quelle</button>
 </div>
 <input type="file" id="file" accept="audio/*" hidden>
+<div id="ed" class="hidden" aria-label="Preset-Editor"></div>
+<div id="toast" role="status"></div>
 <div id="help" class="hidden">
   <button id="helpClose" aria-label="Schliessen">×</button>
   <h2>Was das Overlay zeigt</h2>
@@ -83,7 +122,11 @@ button.primary{border-color:var(--acc)}
   <p><b>Panel rechts</b> – Pegel pro Analyseband relativ zum laufenden Maximum. Bass-Bewegung = harmonische Energie 400–1600 Hz (Drums herausgerechnet), Bass-LFO = daraus abgeleitete Modulation im Raster.</p>
   <p><b>Zeitleiste</b> – letzte 2 Takte. Volle Striche = erkannt, hohle = vorhergesagt. BASS: graue Striche = Bass-Stabs, rote Marken mit Note = Notenwechsel. MIDS: harmonische Einsätze (Stabs, Chords, Vocals).</p>
   <h2>Tasten</h2>
-  <p>← → / 1–9 Preset · A Director · X Zufalls-Preset · − / + Intensity · D Overlay · H Hilfe · T Tap · R Downbeat · [ ] Phase · F Vollbild · Esc Quelle</p>
+  <p>← → / 1–9 Preset · A Director · X Zufalls-Preset (geprüft) · M Mutieren · S Favorit speichern · E Editor · − / + Intensity · D Overlay · H Hilfe · T Tap · R Downbeat · [ ] Phase · F Vollbild · Esc Quelle</p>
+  <h2>Editor, Speicher, Zufall</h2>
+  <p><b>Editor (E)</b> – alle Parameter des aktiven Presets nach Gruppen. Tabs <b>Drop / Breakdown / Build</b>: im Breakdown- und Build-Tab überschreiben nur geänderte Regler (rot, ●) den Drop-Wert. «Zustand vorschauen» erzwingt den Look des Tabs, auch wenn der Track gerade im Drop ist. Doppelklick auf einen Reglernamen setzt ihn zurück. Dazu Modulationen (Quelle → Ziel, Betrag, Kurve, nur in Zustand, Abklingzeit), Stempel pro Event, Paletten-Farben (global) und Akzent pro Preset.</p>
+  <p><b>Speicher</b> – eigene Presets liegen im Browser-Speicher dieses Browsers (localStorage). Eingebaute Presets werden beim Speichern als eigene Kopie abgelegt. Sichern/Übertragen über «JSON kopieren» und «JSON importieren». «Director nutzt» wählt die Bank: alle, nur eigene oder nur Favoriten.</p>
+  <p><b>Zufall (X)</b> misst das gerenderte Bild (Helligkeit, Abdeckung, Clipping, Bewegung), korrigiert die Belichtung oder würfelt bis zu 4× neu. <b>Mutieren (M)</b> variiert das aktive Preset leicht. <b>★ (S)</b> speichert das aktive Preset als Favorit.</p>
   <h2>Regler</h2>
   <p><b>Intensity</b> hebt die Helligkeit der Elemente, Schwarz bleibt schwarz. <b>Akzent</b> skaliert den globalen Akzent-Layer, der in jedem Preset wirkt: Snare auf 2/4 (Halftime 3) = Belichtungs-Punch, Bildruck, Tear, leichte Farbtrennung; Kick = Zoom-Stoss; Bass-LFO = Kamera-Schwung. Die Snare-Akzente kommen auch dann, wenn ein einzelner Treffer nicht erkannt wird, solange das gelernte Pattern dort sicher eine Snare kennt.</p>
 </div>
@@ -1472,6 +1515,10 @@ class Sources {
     for (const k in this.st) this.st[k] += a * ((bus.state === k ? 1 : 0) - this.st[k]);
     v.sDrop = this.st.DROP; v.sBreak = this.st.BREAKDOWN; v.sBuild = this.st.BUILD;
     v.buildProg = bus.state === 'BUILD' ? Math.min(1, (t - bus.stateT) / (8 * 4 * P)) : 0;
+    // Editor-Vorschau: Zustand erzwingen (Breakdown-/Build-Look ansehen, während der Track im Drop läuft)
+    if (this.preview === 'BREAKDOWN') { v.sDrop = 0; v.sBreak = 1; v.sBuild = 0; }
+    else if (this.preview === 'BUILD') { v.sDrop = 0; v.sBreak = 0; v.sBuild = 1; v.buildProg = this.previewProg ?? 1; }
+    else if (this.preview === 'DROP') { v.sDrop = 1; v.sBreak = 0; v.sBuild = 0; }
     this.ht += a * ((ck.halftime ? 1 : 0) - this.ht); v.halftime = this.ht;
     if (ck.barIndex !== this.lastBar) { this.lastBar = ck.barIndex; this.rb = Math.random(); }
     const phr = Math.floor(ck.barIndex / 8); if (phr !== this.lastPhrase) { this.lastPhrase = phr; this.rp = Math.random(); }
@@ -1575,6 +1622,8 @@ class Director {
     this.go(this.pick(want), 4, bus.clock.bpm);
   }
   select(def, bpm) { this.go(def, 2, bpm); }
+  // Nach Änderungen im Editor: aktives Preset aus der (geänderten) Definition neu aufbauen, ohne Überblendung
+  refresh() { const d = this.active; this.cur = new PresetInst(d); this.next = null; this.m = 1; }
   update(src, dt) {
     this.cur.eval(src, dt, this.a, this.cfg);
     if (this.next) {
@@ -1970,6 +2019,11 @@ class Engine {
     this.pRibbon = rp(mR, 'fs', F16, 'vs', 'triangle-strip', add);
     this.pField = rp(mF, 'fs', F16, 'vsFull', 'triangle-list', add);
     this.pSdf = rp(mS, 'fs', F16); this.pWarp = rp(mW, 'fs', F16); this.pBloom = rp(mB, 'fs', F16); this.pComp = rp(mO, 'fs', this.format);
+    // Probe: dasselbe Composite in 64×36 rgba8 → Readback für Qualitätscheck (Randomizer, Editor)
+    this.pProbe = rp(mO, 'fs', 'rgba8unorm');
+    this.probeTex = dev.createTexture({ size: [64, 36], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+    this.probeBuf = dev.createBuffer({ size: 256 * 36, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    this.probeReq = null; this.probeBusy = false; this.probePrev = null;
     const U = GPUBufferUsage;
     this.sysBuf = dev.createBuffer({ size: 64, usage: U.UNIFORM | U.COPY_DST });
     this.prmBuf = dev.createBuffer({ size: NP4 * 16, usage: U.UNIFORM | U.COPY_DST });
@@ -1983,9 +2037,7 @@ class Engine {
     this.samp = dev.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
     // Paletten-Textur: 256 × 8
     this.palTex = dev.createTexture({ size: [256, 8], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
-    const pd = new Uint8Array(256 * 8 * 4), hex = h => [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16));
-    PALETTES.forEach(([, st], row) => { for (let x = 0; x < 256; x++) { const f = x / 255 * (st.length - 1), i = Math.min(st.length - 2, Math.floor(f)), k = f - i, a = hex(st[i]), b = hex(st[i + 1]); for (let c = 0; c < 3; c++) pd[(row * 256 + x) * 4 + c] = a[c] + (b[c] - a[c]) * k; pd[(row * 256 + x) * 4 + 3] = 255; } });
-    dev.queue.writeTexture({ texture: this.palTex }, pd, { bytesPerRow: 1024 }, [256, 8]);
+    PALETTES.forEach(([, st], row) => this.setPalette(row, st));
     const bg = (p, entries) => dev.createBindGroup({ layout: p.getBindGroupLayout(0), entries: entries.map((resource, binding) => ({ binding, resource })) });
     this.bg = bg; this.sp = [{ buffer: this.sysBuf }, { buffer: this.prmBuf }];
     this.bgCompute = bg(this.pCompute, [...this.sp, { buffer: this.partBuf }]);
@@ -1994,6 +2046,22 @@ class Engine {
     this.bgSdf = bg(this.pSdf, this.sp);
     this.bgField = bg(this.pField, [...this.sp, { buffer: this.stampBuf }, { buffer: this.histBuf }]);
     this.sys = new Float32Array(16); this.cur = 0; this.frameN = 0; this.camZ = 0;
+  }
+  // Palette (5 Farbstopps, #rrggbb) in Zeile row der Gradient-Map-Textur schreiben – live, ohne Neustart
+  setPalette(row, stops) {
+    const pd = new Uint8Array(256 * 4), hex = h => [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16));
+    for (let x = 0; x < 256; x++) {
+      const f = x / 255 * (stops.length - 1), i = Math.min(stops.length - 2, Math.floor(f)), k = f - i, a = hex(stops[i]), b = hex(stops[i + 1]);
+      for (let c = 0; c < 3; c++) pd[x * 4 + c] = a[c] + (b[c] - a[c]) * k; pd[x * 4 + 3] = 255;
+    }
+    this.dev.queue.writeTexture({ texture: this.palTex, origin: [0, row] }, pd, { bytesPerRow: 1024 }, [256, 1]);
+  }
+  // Bildmessung des nächsten Frames: { mean, coverage, clip, motion } (Luma 0..1 des fertigen Composites, 64×36)
+  probe(timeoutMs = 1500) {
+    return new Promise(res => {
+      let done = false; const fin = r => { if (!done) { done = true; res(r); } };
+      this.probeReq = fin; setTimeout(() => { if (this.probeReq === fin) this.probeReq = null; fin(null); }, timeoutMs);   // kein Frame (Tab im Hintergrund) → null statt Hänger
+    });
   }
   resize(w, h) {
     w = Math.max(16, w | 0); h = Math.max(16, h | 0);
@@ -2006,6 +2074,7 @@ class Engine {
     this.bgWarp = this.fb.map(t => this.bg(this.pWarp, [...this.sp, this.samp, v(t), v(this.inj), v(this.sdf)]));
     this.bgBloom = this.fb.map(t => this.bg(this.pBloom, [...this.sp, this.samp, v(t)]));
     this.bgComp = this.fb.map(t => this.bg(this.pComp, [...this.sp, this.samp, v(t), v(this.bloom), v(this.palTex)]));
+    this.bgProbe = this.fb.map(t => this.bg(this.pProbe, [...this.sp, this.samp, v(t), v(this.bloom), v(this.palTex)]));   // eigenes Layout (layout: 'auto')
   }
   frame(params, t, dt, hist, stamps, ex) {
     const dev = this.dev, s = this.sys, q = dev.queue;
@@ -2027,8 +2096,26 @@ class Engine {
     p = pass(this.fb[dst].createView()); p.setPipeline(this.pWarp); p.setBindGroup(0, this.bgWarp[src]); p.draw(3); p.end();
     p = pass(this.bloom.createView()); p.setPipeline(this.pBloom); p.setBindGroup(0, this.bgBloom[dst]); p.draw(3); p.end();
     p = pass(this.ctx.getCurrentTexture().createView()); p.setPipeline(this.pComp); p.setBindGroup(0, this.bgComp[dst]); p.draw(3); p.end();
+    let probing = null;
+    if (this.probeReq && !this.probeBusy) {
+      probing = this.probeReq; this.probeReq = null; this.probeBusy = true;
+      p = pass(this.probeTex.createView()); p.setPipeline(this.pProbe); p.setBindGroup(0, this.bgProbe[dst]); p.draw(3); p.end();
+      enc.copyTextureToBuffer({ texture: this.probeTex }, { buffer: this.probeBuf, bytesPerRow: 256 }, [64, 36]);
+    }
     q.submit([enc.finish()]);
     this.cur = dst;
+    if (probing) this.probeBuf.mapAsync(GPUMapMode.READ).then(() => {
+      const a = new Uint8Array(this.probeBuf.getMappedRange()), L = new Float32Array(64 * 36);
+      let sum = 0, cov = 0, clip = 0, mot = 0;
+      for (let y = 0; y < 36; y++) for (let x = 0; x < 64; x++) {
+        const o = y * 256 + x * 4, l = (0.2126 * a[o] + 0.7152 * a[o + 1] + 0.0722 * a[o + 2]) / 255; L[y * 64 + x] = l;
+        sum += l; if (l > 0.08) cov++; if (l > 0.92) clip++;
+        if (this.probePrev) mot += Math.abs(l - this.probePrev[y * 64 + x]);
+      }
+      this.probeBuf.unmap(); this.probeBusy = false;
+      const n = 64 * 36, r = { mean: sum / n, coverage: cov / n, clip: clip / n, motion: this.probePrev ? mot / n : NaN };
+      this.probePrev = L; probing(r);
+    }).catch(() => { this.probeBusy = false; probing(null); });
   }
 }
 </script>
@@ -2064,7 +2151,7 @@ class Overlay {
     // ---------- Panel links: Status, Pattern, Visual ----------
     const L = 8, T = 8, PW = Math.min(470, w - 16); panel(L, T, PW, 352);
     let y = T + 8; const x = L + 10;
-    txt(x, y, 'QZB VISUAL ENGINE · P2.2', DIM, 11); y += 20;
+    txt(x, y, 'QZB VISUAL ENGINE · P2.5', DIM, 11); y += 20;
     row(x, y, 'QUELLE', `${s.src} · ${s.engine} · ${Math.round(s.fps)} fps`); y += 16;
     row(x, y, 'TEMPO', `${ck.bpm.toFixed(2)} BPM · ${ck.locked ? 'eingerastet' : 'sucht …'}${ck.halftime ? ' · HALFTIME' : ''}`, ck.locked ? INK : ACC); y += 16;
     row(x, y, 'RASTER', `Takt ${ck.barIndex} · Phrase ${ck.phraseBar + 1}/${an.cfg.structure.phraseBars} · Fehler ${(an.phaseErr * 1000).toFixed(1)} ms`); y += 16;
@@ -2115,7 +2202,7 @@ class Overlay {
       ['Snare-Crack', '3–8 kHz', c.bands[4]], ['Mids', '100–800 Hz', c.bands[5]], ['Hats', '8–16 kHz', c.bands[6]], ['Bass-Bewegung', '0.4–1.6 kHz', c.harm],
       ['Bass-LFO', c.bassLfoOk ? 'im Raster' : 'roh', c.bassLfo], ['Gesamtpegel', 'RMS', c.rms], ['Stereobreite', 'Seite/Mitte', c.width]];
     const narrow = w < 820, RW = 300, rx = narrow ? L : w - RW - 8, ry = narrow ? T + 360 : T, RH = 22 + B.length * 17;
-    if (!narrow || h > 900) {
+    if (!this.hideRight && (!narrow || h > 900)) {
       panel(rx, ry, RW, RH); txt(rx + 10, ry + 8, 'PEGEL PRO BAND (relativ zum laufenden Maximum)', DIM, 10);
       B.forEach(([n, f, v, col], i) => {
         const yy = ry + 24 + i * 17; txt(rx + 10, yy, n, INK, 11); txt(rx + 112, yy + 1, f, DIM, 10);
@@ -2157,6 +2244,277 @@ class Overlay {
 <!-- ============================================================
      APP: Audio-Graph, Quellen, Loop, Bedienung
      ============================================================ -->
+<script id="editor">
+// ============================================================
+// PHASE 2.5: Preset-Speicher, Editor (UI aus dem Schema), Randomizer mit Qualitätscheck
+// ============================================================
+const BUILTIN = PRESETS.map(p => p);                              // eingebaute Presets (Referenzen)
+const BUILTIN_JSON = new Map(PRESETS.map(p => [p.name, JSON.stringify(p)]));   // Originalstand zum Zurücksetzen
+const PALETTES_DEFAULT = PALETTES.map(([n, st]) => [n, st.slice()]);
+
+const GROUPS = [
+  ['ly', 'Bildfokus'], ['fb', 'Feedback / Warp'], ['pt', 'Partikel'], ['sd', 'SDF-Szene'], ['rb', 'Bass-Ribbon'],
+  ['fd', 'Analoge Felder'], ['st', 'Stempel'], ['co', 'Look / Composite'],
+];
+const LABELS = {
+  'ly.x': 'Fokus X', 'ly.y': 'Fokus Y',
+  'fb.decay': 'Nachleuchten', 'fb.zoom': 'Zoom', 'fb.rot': 'Rotation', 'fb.shiftX': 'Drift X', 'fb.shiftY': 'Drift Y', 'fb.flow': 'Curl-Flow', 'fb.flowScale': 'Flow-Massstab',
+  'fb.flowSpeed': 'Flow-Tempo', 'fb.swirl': 'Wirbel', 'fb.wave': 'Radialwelle', 'fb.waveFreq': 'Wellen-Frequenz', 'fb.kaleido': 'Kaleidoskop', 'fb.kaleidoN': 'Segmente',
+  'fb.mirror': 'Spiegel', 'fb.tunnel': 'Tunnel', 'fb.blur': 'Weichheit', 'fb.sharpen': 'Schärfe', 'fb.glitch': 'Glitch-Bänder', 'fb.hue': 'Farbdrift',
+  'pt.amount': 'Menge/Helligkeit', 'pt.flow': 'Flow', 'pt.flowScale': 'Flow-Massstab', 'pt.drag': 'Trägheit', 'pt.attract': 'Anziehung', 'pt.shape': 'Form (Ring/Linie/Gitter/Lissajous)',
+  'pt.size': 'Grösse', 'pt.orbit': 'Umlauf', 'pt.burst': 'Burst', 'pt.shear': 'Scherung', 'pt.wobble': 'Wobble',
+  'sd.amount': 'Helligkeit', 'sd.scene': 'Szene (Tunnel/Monolith/Gitter/Fraktal)', 'sd.speed': 'Kamera-Tempo', 'sd.twist': 'Verdrillung', 'sd.displace': 'Verformung', 'sd.rep': 'Wiederholung',
+  'sd.roll': 'Kamera-Neigung', 'sd.pulse': 'Puls', 'sd.glow': 'Glühen',
+  'rb.amount': 'Helligkeit', 'rb.mode': 'Form (Ring/Linie/Lissajous)', 'rb.radius': 'Radius/Höhe', 'rb.amp': 'Ausschlag', 'rb.width': 'Strichstärke', 'rb.spin': 'Drehung',
+  'fd.amount': 'Helligkeit', 'fd.type': 'Typ (Scan/Barcode/Halbton/Höhenlinien)', 'fd.density': 'Dichte', 'fd.warp': 'Bass-Verformung', 'fd.speed': 'Tempo', 'fd.thick': 'Strichstärke',
+  'fd.tear': 'Tear', 'fd.flicker': 'Flicker', 'fd.mask': 'Maske (grimey)', 'fd.angle': 'Winkel',
+  'st.amount': 'Stempel-Helligkeit',
+  'co.exposure': 'Belichtung', 'co.palette': 'Palette', 'co.palShift': 'Palette verschieben', 'co.contrast': 'Kontrast', 'co.bloom': 'Bloom', 'co.chroma': 'Farbtrennung', 'co.grain': 'Grain',
+  'co.vignette': 'Vignette', 'co.invert': 'Invertieren', 'co.flash': 'Flash', 'co.slice': 'Slice-Glitch', 'co.scan': 'Scanlines', 'co.weave': 'Gate-Weave', 'co.flicker': 'Flicker',
+  'co.halation': 'Halation', 'co.jitter': 'Zeilen-Jitter', 'co.dust': 'Staub/Kratzer',
+};
+const STAMP_KEYS = [['kick', 'Kick'], ['snare', 'Snare'], ['hat', 'Hat'], ['stab', 'Mid-Stab'], ['bassNote', 'Bass-Note']];
+
+class PresetStore {
+  constructor() { this.key = 'qzb.presets.v1'; this.palKey = 'qzb.palettes.v1'; this.user = this._get(this.key, []); this.pal = this._get(this.palKey, {}); }
+  _get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch (e) { return d; } }
+  _set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+  persist() { return this._set(this.key, this.user); }
+  persistPal() { return this._set(this.palKey, this.pal); }
+  upsert(def) { const i = this.user.findIndex(p => p.id === def.id); if (i >= 0) this.user[i] = def; else this.user.push(def); return this.persist(); }
+  remove(id) { this.user = this.user.filter(p => p.id !== id); return this.persist(); }
+}
+
+const clone = o => JSON.parse(JSON.stringify(o));
+const newId = () => 'u' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
+
+// Variation eines Presets: Basiswerte und Routen-Beträge leicht verschieben
+function mutatePreset(def, amount = 0.25, seed = Math.random() * 1e9 | 0) {
+  let s = seed >>> 0; const r = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+  const d = clone(def); d.id = undefined; d.user = false; d.fav = false; d.base = d.base || {};
+  for (const [id, min, max, def0, rnd, int] of PARAMS) {
+    if (id === 'co.palette' ? r() > 0.15 : r() > 0.3) continue;
+    const span = (rnd && !(rnd[0] === 0 && rnd[1] === 0) ? rnd[1] - rnd[0] : (max - min) * 0.2) || 0;
+    let v = (d.base[id] ?? def0) + (r() - 0.5) * 2 * span * amount;
+    if (int) v = Math.round(id === 'co.palette' ? r() * 7 : v);
+    d.base[id] = Math.min(max, Math.max(min, v));
+  }
+  d.mods = (d.mods || []).map(([a, b, amt, o]) => [a, b, amt * (1 + (r() - 0.5) * 0.6 * (amount / 0.25)), o || {}]);
+  d.name = def.name.replace(/ · Var.*$/, '') + ` · Var ${(seed % 1000).toString().padStart(3, '0')}`;
+  return d;
+}
+
+class Editor {
+  constructor(ctx) {
+    this.ctx = ctx; this.store = new PresetStore(); this.tab = 'base'; this.el = document.getElementById('ed'); this.open = false; this.dirty = false;
+    // gespeicherte Paletten-Overrides anwenden
+    for (const [i, st] of Object.entries(this.store.pal)) if (PALETTES[i]) PALETTES[i][1] = st.slice();
+    this.syncBank();
+    this.el.addEventListener('input', e => this.onInput(e));
+    this.el.addEventListener('change', e => this.onChange(e));
+    this.el.addEventListener('click', e => this.onClick(e));
+  }
+  get def() { return this.ctx.director.active; }
+  applyPalettes() { const R = this.ctx.renderer(); if (R) PALETTES.forEach(([, st], i) => R.setPalette(i, st)); }
+  // Director-Bank: eingebaute + eigene (oder nur eigene / nur Favoriten)
+  syncBank() {
+    const mode = this.bankMode || 'all', U = this.store.user;
+    const bank = mode === 'own' && U.length ? U : mode === 'fav' && U.some(p => p.fav) ? U.filter(p => p.fav) : [...BUILTIN, ...U];
+    this.ctx.director.bank = bank; PRESETS.length = 0; PRESETS.push(...bank);
+  }
+  toast(t) { const el = this.el.querySelector('#edMsg'); if (el) el.textContent = t; this.ctx.toast && this.ctx.toast(t); }
+  // Während der Editor offen ist, pausiert der Director (sonst wechselt er das Preset unter den Reglern weg)
+  toggle(force) {
+    const was = this.open; this.open = force ?? !this.open; this.el.classList.toggle('hidden', !this.open);
+    if (this.open && !was) { this.autoWas = this.ctx.director.auto; this.ctx.director.auto = false; if (this.autoWas) this.ctx.toast('Director pausiert, solange der Editor offen ist'); }
+    if (!this.open && was) { this.setPreview(null); if (this.autoWas) this.ctx.director.auto = true; }
+    if (this.open) { this.place(); this.render(); }
+  }
+  place() { const hud = document.getElementById('hud'); if (!hud) return; const b = hud.getBoundingClientRect(); this.el.style.top = Math.round((b.height ? b.bottom : 0) + 8) + 'px'; }
+  uniqueName(n) { const names = new Set([...BUILTIN, ...this.store.user].map(p => p.name)); if (!names.has(n)) return n; let k = 2; while (names.has(`${n} ${k}`)) k++; return `${n} ${k}`; }
+  setPreview(st) { this.ctx.src.preview = st; }
+  // ---------- Werte lesen/schreiben je Tab (base = Drop, calm = Breakdown, build = Build) ----------
+  val(id) { const d = this.def, b = d.base || {}, P = PARAMS[PI[id]]; const base = b[id] ?? P[3]; if (this.tab === 'base') return base; const o = d[this.tab] || {}; return o[id] ?? base; }
+  isOver(id) { return this.tab !== 'base' && this.def[this.tab] && this.def[this.tab][id] !== undefined; }
+  set(id, v) {
+    const d = this.def;
+    if (this.tab === 'base') { d.base = d.base || {}; d.base[id] = v; } else { d[this.tab] = d[this.tab] || {}; d[this.tab][id] = v; }
+    this.dirty = true; this.ctx.director.refresh();
+  }
+  reset(id) {
+    const d = this.def;
+    if (this.tab === 'base') { if (d.base) delete d.base[id]; } else if (d[this.tab]) { delete d[this.tab][id]; if (!Object.keys(d[this.tab]).length) delete d[this.tab]; }
+    this.dirty = true; this.ctx.director.refresh(); this.render();
+  }
+  // ---------- Rendering ----------
+  render() {
+    const d = this.def, esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+    const opts = (PRESETS.includes(d) ? '' : `<option value="-1" selected>${esc(d.name)} · ungespeichert</option>`) + PRESETS.map((p, i) => `<option value="${i}" ${p === d ? 'selected' : ''}>${esc(p.name)}${p.user ? ' ·eigen' : ''}${p.fav ? ' ★' : ''}</option>`).join('');
+    const tabs = [['base', 'Drop'], ['calm', 'Breakdown'], ['build', 'Build']].map(([k, n]) => `<button class="tab ${this.tab === k ? 'on' : ''}" data-tab="${k}">${n}</button>`).join('');
+    const slider = id => {
+      const P = PARAMS[PI[id]], v = this.val(id), step = P[5] ? 1 : (P[2] - P[1]) / 500;
+      return `<div class="prm ${this.isOver(id) ? 'over' : ''}"><label title="${id} · Doppelklick = zurücksetzen" data-reset="${id}">${esc(LABELS[id] || id)}</label>
+        <input type="range" data-p="${id}" min="${P[1]}" max="${P[2]}" step="${step}" value="${v}"><output>${(+v).toFixed(P[5] ? 0 : 3)}</output></div>`;
+    };
+    const groups = GROUPS.map(([pre, name]) => `<details ${this.openGroups && this.openGroups.has(pre) ? 'open' : ''} data-g="${pre}"><summary>${name}</summary>${PARAMS.filter(p => p[0].startsWith(pre + '.')).map(p => slider(p[0])).join('')}</details>`).join('');
+    const srcOpts = sel => Object.entries(SOURCES).map(([k, n]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${esc(n)}</option>`).join('');
+    const dstOpts = sel => PARAMS.map(p => `<option value="${p[0]}" ${p[0] === sel ? 'selected' : ''}>${esc(p[0])} · ${esc(LABELS[p[0]] || '')}</option>`).join('');
+    const routes = (d.mods || []).map(([a, b, amt, o = {}], i) => {
+      const P = PARAMS[PI[b]] || [b, -1, 1], span = (P[2] - P[1]) || 1;
+      return `<div class="route" data-r="${i}">
+        <div class="r1"><select data-rf="s" aria-label="Quelle">${srcOpts(a)}</select><span>→</span><select data-rf="d" aria-label="Ziel">${dstOpts(b)}</select><button data-del="${i}" title="Route löschen" aria-label="Route löschen">×</button></div>
+        <div class="r2"><input type="range" data-rf="a" min="${-span}" max="${span}" step="${span / 400}" value="${amt}" aria-label="Betrag"><output>${(+amt).toFixed(4)}</output></div>
+        <div class="r3"><select data-rf="c" aria-label="Kurve">${['lin', 'sq', 'sqrt', 'inv', 'bi'].map(c => `<option ${(o.c || 'lin') === c ? 'selected' : ''}>${c}</option>`).join('')}</select>
+        <select data-rf="st"><option value="">immer</option>${['sDrop', 'sBreak', 'sBuild'].map(k => `<option value="${k}" ${o.st === k ? 'selected' : ''}>nur ${k.slice(1)}</option>`).join('')}</select>
+        ${ENV_DECAY[a] !== undefined ? `<label class="dec">Abkl. <input type="number" data-rf="dd" min="10" max="3000" step="10" value="${Math.round((o.d ?? ENV_DECAY[a]) * 1000)}">ms</label>` : ''}</div></div>`;
+    }).join('');
+    const st = d.stamps || {};
+    const stamps = STAMP_KEYS.map(([k, n]) => { const sp = st[k] || ['', 0.1, 0.2]; return `<div class="stamp" data-s="${k}"><span>${n}</span>
+      <select data-sf="t"><option value="">–</option>${Object.keys(STAMP_TYPES).map(t => `<option ${sp[0] === t ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      <label>Grösse <input type="number" data-sf="z" min="0" max="1" step="0.005" value="${sp[1]}"></label><label>Leben <input type="number" data-sf="l" min="0.02" max="3" step="0.01" value="${sp[2]}">s</label></div>`; }).join('');
+    const pIdx = Math.round(this.val('co.palette'));
+    const pals = PALETTES.map(([n, s], i) => `<button class="sw ${i === pIdx ? 'on' : ''}" data-pal="${i}" title="${esc(n)}" style="background:linear-gradient(90deg,${s.join(',')})"></button>`).join('');
+    const colors = PALETTES[pIdx][1].map((c, i) => `<input type="color" data-col="${i}" value="${c}">`).join('');
+    const tags = ['drop', 'breakdown', 'build'].map(t => `<label><input type="checkbox" data-tag="${t}" ${d.tags && d.tags.includes(t) ? 'checked' : ''}> ${t}</label>`).join('');
+    this.el.innerHTML = `
+      <div class="edHead"><b>EDITOR</b><button data-act="close" title="Schliessen (E)">×</button></div>
+      <div class="row"><select data-act="pick">${opts}</select></div>
+      <div class="row"><input type="text" data-act="name" value="${esc(d.name)}" aria-label="Name">
+        <button data-act="save" title="Eigene Presets: überschreiben · eingebaute: als eigene Kopie speichern">Speichern</button><button data-act="dup">Duplizieren</button>
+        ${d.user ? '<button data-act="del">Löschen</button>' : `<button data-act="revert" title="Eingebautes Preset auf Originalstand">Original</button>`}</div>
+      <div class="row tags">Director-Zustände: ${tags} <label><input type="checkbox" data-act="fav" ${d.fav ? 'checked' : ''}> ★ Favorit</label></div>
+      <div class="row">${tabs}<label class="pv"><input type="checkbox" data-act="preview" ${this.ctx.src.preview ? 'checked' : ''}> Zustand vorschauen</label></div>
+      <p class="hint">${this.tab === 'base' ? 'Grundwerte (Drop).' : this.tab === 'calm' ? 'Breakdown-Werte: nur geänderte Regler (●) überschreiben den Drop-Wert.' : 'Build-Ziel: wird über den Build eingeblendet (●).'} Doppelklick auf einen Namen = zurücksetzen.</p>
+      ${groups}
+      <details ${this.openGroups && this.openGroups.has('pal') ? 'open' : ''} data-g="pal"><summary>Farben (Palette ${pIdx + 1} · ${esc(PALETTES[pIdx][0])})</summary>
+        <div class="pals">${pals}</div><div class="cols">${colors}<button data-act="palreset">Original</button></div>
+        <p class="hint">Paletten sind global: eine Änderung gilt für alle Presets mit dieser Palette.</p></details>
+      <details ${this.openGroups && this.openGroups.has('mods') ? 'open' : ''} data-g="mods"><summary>Modulationen (${(d.mods || []).length})</summary>${routes}<button data-act="addroute">+ Route</button></details>
+      <details ${this.openGroups && this.openGroups.has('stamps') ? 'open' : ''} data-g="stamps"><summary>Stempel pro Event</summary>${stamps}</details>
+      <details ${this.openGroups && this.openGroups.has('acc') ? 'open' : ''} data-g="acc"><summary>Akzent-Layer</summary>
+        <div class="prm"><label>Akzent dieses Presets</label><input type="range" data-act="accent" min="0" max="2" step="0.05" value="${d.accent ?? 1}"><output>${(d.accent ?? 1).toFixed(2)}</output></div></details>
+      <div class="edFoot">
+        <div class="row"><button data-act="rnd" title="X">Zufall (geprüft)</button><button data-act="mut" title="M">Mutieren</button><button data-act="favsave" title="S">★ Speichern</button><button data-act="check">Bild prüfen</button></div>
+        <div class="row"><button data-act="copy">JSON kopieren</button><button data-act="copyall">Alle eigenen kopieren</button><button data-act="import">JSON importieren</button><input type="file" id="edFile" accept=".json,application/json" hidden></div>
+        <div class="row">Director nutzt <select data-act="bank"><option value="all" ${(this.bankMode || 'all') === 'all' ? 'selected' : ''}>alle Presets</option><option value="own" ${this.bankMode === 'own' ? 'selected' : ''}>nur eigene</option><option value="fav" ${this.bankMode === 'fav' ? 'selected' : ''}>nur Favoriten</option></select></div>
+        <div id="edMsg" class="msg">${this.store.user.length} eigene Presets gespeichert${this.dirty ? ' · ungespeicherte Änderungen' : ''}</div>
+      </div>`;
+  }
+  rememberGroups() { this.openGroups = new Set([...this.el.querySelectorAll('details[open]')].map(d => d.dataset.g)); }
+  // ---------- Events ----------
+  onInput(e) {
+    const t = e.target;
+    if (t.dataset.p) { const id = t.dataset.p, P = PARAMS[PI[id]], v = P[5] ? Math.round(+t.value) : +t.value; this.set(id, v); t.nextElementSibling.textContent = v.toFixed(P[5] ? 0 : 3); t.parentElement.classList.toggle('over', this.isOver(id)); if (id === 'co.palette') { this.rememberGroups(); this.render(); } return; }
+    if (t.dataset.rf === 'a') { const i = +t.closest('.route').dataset.r; this.def.mods[i][2] = +t.value; t.nextElementSibling.textContent = (+t.value).toFixed(4); this.dirty = true; this.ctx.director.refresh(); return; }
+    if (t.dataset.act === 'accent') { this.def.accent = +t.value; t.nextElementSibling.textContent = (+t.value).toFixed(2); this.dirty = true; this.ctx.director.refresh(); return; }
+    if (t.dataset.col !== undefined) { const pi = Math.round(this.val('co.palette')); PALETTES[pi][1][+t.dataset.col] = t.value; this.store.pal[pi] = PALETTES[pi][1].slice(); this.store.persistPal(); this.applyPalettes(); return; }
+  }
+  onChange(e) {
+    const t = e.target, d = this.def;
+    if (t.dataset.rf && t.dataset.rf !== 'a') {
+      const i = +t.closest('.route').dataset.r, r = d.mods[i]; r[3] = r[3] || {};
+      if (t.dataset.rf === 's') r[0] = t.value; else if (t.dataset.rf === 'd') r[1] = t.value; else if (t.dataset.rf === 'c') r[3].c = t.value;
+      else if (t.dataset.rf === 'st') { if (t.value) r[3].st = t.value; else delete r[3].st; } else if (t.dataset.rf === 'dd') r[3].d = Math.max(0.01, +t.value / 1000);
+      this.dirty = true; this.ctx.director.refresh(); this.rememberGroups(); this.render(); return;
+    }
+    if (t.dataset.sf) {
+      const k = t.closest('.stamp').dataset.s, row = t.closest('.stamp'); d.stamps = d.stamps || {};
+      const ty = row.querySelector('[data-sf=t]').value, z = +row.querySelector('[data-sf=z]').value, l = +row.querySelector('[data-sf=l]').value;
+      if (ty) d.stamps[k] = [ty, z, l]; else delete d.stamps[k];
+      if (ty && !(d.base && d.base['st.amount'] > 0)) { d.base = d.base || {}; d.base['st.amount'] = 1; }
+      this.dirty = true; this.ctx.director.refresh(); return;
+    }
+    if (t.dataset.tag) { d.tags = d.tags || []; if (t.checked) { if (!d.tags.includes(t.dataset.tag)) d.tags.push(t.dataset.tag); } else d.tags = d.tags.filter(x => x !== t.dataset.tag); this.dirty = true; return; }
+    const a = t.dataset.act;
+    if (a === 'pick' && +t.value < 0) return;
+    if (a === 'pick') { this.ctx.director.auto = false; this.ctx.director.go(PRESETS[+t.value], 0, this.ctx.bpm()); this.dirty = false; this.render(); }
+    else if (a === 'name') { d.name = t.value.trim() || d.name; this.dirty = true; }
+    else if (a === 'fav') { d.fav = t.checked; if (d.user) this.store.upsert(d); this.syncBank(); this.render(); }
+    else if (a === 'preview') this.setPreview(t.checked ? { base: 'DROP', calm: 'BREAKDOWN', build: 'BUILD' }[this.tab] : null);
+    else if (a === 'bank') { this.bankMode = t.value; this.syncBank(); this.toast(`Director nutzt ${this.ctx.director.bank.length} Presets`); }
+  }
+  onClick(e) {
+    const t = e.target.closest('button,label,summary'); if (!t) return;
+    if (t.tagName === 'SUMMARY') { setTimeout(() => this.rememberGroups(), 0); return; }
+    if (t.dataset.tab) { this.tab = t.dataset.tab; if (this.ctx.src.preview) this.setPreview({ base: 'DROP', calm: 'BREAKDOWN', build: 'BUILD' }[this.tab]); this.rememberGroups(); this.render(); return; }
+    if (t.dataset.pal !== undefined) { this.set('co.palette', +t.dataset.pal); this.rememberGroups(); this.render(); return; }
+    if (t.dataset.del !== undefined) { this.def.mods.splice(+t.dataset.del, 1); this.dirty = true; this.ctx.director.refresh(); this.rememberGroups(); this.render(); return; }
+    const a = t.dataset.act, d = this.def;
+    if (a === 'close') this.toggle(false);
+    else if (a === 'addroute') { d.mods = d.mods || []; d.mods.push(['kick', 'co.exposure', 0.3, {}]); this.dirty = true; this.ctx.director.refresh(); this.rememberGroups(); this.render(); }
+    else if (a === 'save') this.saveCurrent();
+    else if (a === 'dup') { const c = clone(d); c.id = newId(); c.user = true; c.name = this.uniqueName(d.name + ' Kopie'); this.store.upsert(c); this.syncBank(); this.ctx.director.go(c, 0, this.ctx.bpm()); this.dirty = false; this.toast('Kopie gespeichert'); this.render(); }
+    else if (a === 'del') { if (d.user) { this.store.remove(d.id); this.syncBank(); this.ctx.director.go(PRESETS[0], 0, this.ctx.bpm()); this.toast('Gelöscht'); this.render(); } }
+    else if (a === 'revert') { const j = BUILTIN_JSON.get(d.name); if (j) { const o = JSON.parse(j); for (const k of Object.keys(d)) delete d[k]; Object.assign(d, o); this.ctx.director.refresh(); this.dirty = false; this.render(); this.toast('Original wiederhergestellt'); } }
+    else if (a === 'palreset') { const pi = Math.round(this.val('co.palette')); PALETTES[pi][1] = PALETTES_DEFAULT[pi][1].slice(); delete this.store.pal[pi]; this.store.persistPal(); this.applyPalettes(); this.rememberGroups(); this.render(); }
+    else if (a === 'rnd') this.ctx.randomize();
+    else if (a === 'mut') this.ctx.mutate();
+    else if (a === 'favsave') this.favorite();
+    else if (a === 'check') this.ctx.check().then(q => this.toast(q ? `Bild: Helligkeit ${(q.mean * 100).toFixed(1)} % · Abdeckung ${(q.coverage * 100).toFixed(0)} % · Clipping ${(q.clip * 100).toFixed(1)} % · Bewegung ${isNaN(q.motion) ? '–' : (q.motion * 100).toFixed(2)}` : 'Keine Messung (WebGPU?)'));
+    else if (a === 'copy') this.copy(JSON.stringify(this.clean(d), null, 1));
+    else if (a === 'copyall') this.copy(JSON.stringify(this.store.user.map(p => this.clean(p)), null, 1));
+    else if (a === 'import') { const f = this.el.querySelector('#edFile'); f.onchange = ev => this.importFile(ev.target.files[0]); f.click(); }
+  }
+  clean(d) { const c = clone(d); delete c.quality; return c; }
+  saveCurrent() {
+    const d = this.def;
+    if (d.user) { this.store.upsert(d); this.toast(this.store.persist() ? 'Gespeichert' : 'Speichern nicht möglich (Browser-Speicher gesperrt)'); }
+    else { const c = clone(d); c.id = newId(); c.user = true; if (BUILTIN_JSON.has(d.name)) { c.name = this.uniqueName(d.name + ' (eigen)'); const o = JSON.parse(BUILTIN_JSON.get(d.name)); for (const k of Object.keys(d)) delete d[k]; Object.assign(d, o); } this.store.upsert(c); this.syncBank(); this.ctx.director.go(c, 0, this.ctx.bpm()); this.toast(`Als eigenes Preset gespeichert: ${c.name}`); }
+    this.dirty = false; this.render();
+  }
+  favorite() {
+    const d = this.def; d.fav = true;
+    if (!d.user) { const c = clone(d); c.id = newId(); c.user = true; c.fav = true; c.name = this.uniqueName(c.name); delete c.quality; this.store.upsert(c); this.syncBank(); this.ctx.director.go(c, 0, this.ctx.bpm()); }
+    else this.store.upsert(d);
+    this.toast(`★ Favorit gespeichert: ${this.def.name}`); if (this.open) this.render();
+  }
+  copy(text) {
+    const done = ok => this.toast(ok ? 'JSON in der Zwischenablage' : 'Kopieren blockiert – JSON steht in der Konsole');
+    try { navigator.clipboard.writeText(text).then(() => done(true), () => { console.log(text); done(false); }); } catch (e) { console.log(text); done(false); }
+  }
+  importFile(file) {
+    if (!file) return;
+    file.text().then(txt => {
+      let data; try { data = JSON.parse(txt); } catch (e) { this.toast('Ungültiges JSON'); return; }
+      const list = (Array.isArray(data) ? data : [data]).filter(p => p && typeof p.name === 'string' && p.base && typeof p.base === 'object');
+      for (const p of list) { p.id = newId(); p.user = true; p.tags = Array.isArray(p.tags) && p.tags.length ? p.tags.filter(t => ['drop', 'breakdown', 'build'].includes(t)) : ['drop']; p.mods = Array.isArray(p.mods) ? p.mods : []; this.store.upsert(p); }
+      this.syncBank(); this.toast(`${list.length} Preset(s) importiert`); this.render();
+    });
+  }
+}
+
+// ============================================================
+// RANDOMIZER v2: gerendertes Bild messen → Belichtung korrigieren oder neu würfeln
+// ============================================================
+const QUALITY = { probeTimeoutMs: 1500, minMean: 0.02, maxMean: 0.28, targetMean: 0.09, maxClip: 0.12, maxCoverage: 0.6, minMotion: 0.0015, tries: 4, settleMs: 900, gapMs: 350 };
+async function checkedRandom(ctx, tag) {
+  const wait = ms => new Promise(r => setTimeout(r, ms)), R = ctx.renderer(), D = ctx.director;
+  let last = null;
+  for (let k = 0; k < QUALITY.tries; k++) {
+    const def = randomPreset(tag); D.auto = false; D.go(def, 0, ctx.bpm());
+    if (!R) return { def, note: 'ohne Prüfung (kein WebGPU)', tries: k + 1 };
+    const T = QUALITY.probeTimeoutMs;
+    await wait(QUALITY.settleMs); await R.probe(T); await wait(QUALITY.gapMs); let q = await R.probe(T);
+    if (!q) return { def, note: 'ungeprüft (Bildmessung kam nicht rechtzeitig)', tries: k + 1 };
+    last = { def, q };
+    if (q.mean < 0.003 && q.coverage < 0.003) continue;                      // leer → neu würfeln
+    if (q.coverage > QUALITY.maxCoverage) continue;                          // Fläche voll → neu würfeln
+    const notes = [];
+    if (q.mean < QUALITY.minMean || q.mean > QUALITY.maxMean || q.clip > QUALITY.maxClip) {
+      const P = PARAMS[PI['co.exposure']], f = Math.min(4, Math.max(0.25, QUALITY.targetMean / Math.max(0.003, q.mean)));
+      def.base['co.exposure'] = Math.min(P[2], Math.max(P[1], (def.base['co.exposure'] ?? P[3]) * f));
+      D.refresh(); await wait(500); await R.probe(T); await wait(QUALITY.gapMs); q = await R.probe(T) || q;
+      notes.push(`Belichtung ×${f.toFixed(2)}`);
+      if (q.mean < QUALITY.minMean * 0.5 || q.mean > QUALITY.maxMean * 1.5 || q.clip > QUALITY.maxClip * 1.5) continue;   // Korrektur greift nicht (z. B. Flash/Invert) → neu würfeln
+    }
+    if (!(q.motion >= QUALITY.minMotion)) { if (k < QUALITY.tries - 1) continue; notes.push('wenig Bewegung'); }
+    def.quality = { mean: +q.mean.toFixed(3), coverage: +q.coverage.toFixed(3), motion: +(q.motion || 0).toFixed(4) };
+    return { def, note: notes.join(', ') || 'ok', tries: k + 1 };
+  }
+  return { def: last ? last.def : D.active, note: 'kein Kandidat bestand – letzter bleibt', tries: QUALITY.tries };
+}
+</script>
+
 <script id="app">
 {
 const $ = id => document.getElementById(id);
@@ -2314,7 +2672,23 @@ $('hDbg').onclick = () => overlay.visible = !overlay.visible;
 const bpmNow = () => (analyzer ? analyzer.bpm : 174);
 let manIdx = 0;
 const selectPreset = d => { manIdx = (manIdx + d + PRESETS.length) % PRESETS.length; director.auto = false; director.select(PRESETS[manIdx], bpmNow()); };
-const randomize = () => { const tag = { BREAKDOWN: 'breakdown', BUILD: 'build' }[bus.state] || 'drop'; const p = randomPreset(tag); PRESETS.push(p); manIdx = PRESETS.length - 1; director.auto = false; director.select(p, bpmNow()); console.log('Zufalls-Preset', JSON.stringify(p)); };
+const toastEl = $('toast'); let toastT = 0;
+const toast = t => { toastEl.textContent = t; toastEl.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('on'), 2600); };
+const edCtx = { director, src, renderer: () => renderer, bpm: () => bpmNow(), toast, randomize: () => randomize(), mutate: () => mutate(), check: () => renderer ? renderer.probe(QUALITY.probeTimeoutMs).then(() => new Promise(r => setTimeout(r, 300))).then(() => renderer.probe(QUALITY.probeTimeoutMs)) : Promise.resolve(null) };
+const editor = new Editor(edCtx);
+const stateTag = () => ({ BREAKDOWN: 'breakdown', BUILD: 'build' }[bus.state] || 'drop');
+let rndBusy = false;
+const randomize = async () => {
+  if (rndBusy) return; rndBusy = true; toast('Zufall: würfle und prüfe Bild …');
+  try {
+    const r = await checkedRandom(edCtx, stateTag());
+    toast(`${r.def.name} · ${r.note}${r.tries > 1 ? ` · ${r.tries} Versuche` : ''}`); console.log('Zufalls-Preset', JSON.stringify(r.def));
+  } finally { rndBusy = false; if (editor.open) editor.render(); }
+};
+const mutate = () => { const d = mutatePreset(director.active, 0.25); director.auto = false; director.go(d, 1, bpmNow()); toast(`Variation: ${d.name}`); if (editor.open) setTimeout(() => editor.render(), 50); };
+const favorite = () => editor.favorite();
+addEventListener('resize', () => editor.open && editor.place());
+const toggleEditor = () => { editor.toggle(); overlay.hideRight = editor.open; $('hEd').classList.toggle('primary', editor.open); };
 const toggleAuto = () => { director.auto = !director.auto; };
 $('int').oninput = e => setIntensity(+e.target.value); setIntensity(intensity);
 const setAccent = v => { CONFIG.director.accentAmount = Math.max(0, Math.min(2, v)); $('acc').value = CONFIG.director.accentAmount; $('accV').textContent = CONFIG.director.accentAmount.toFixed(2); try { localStorage.setItem('qzb.accent', CONFIG.director.accentAmount); } catch (e) {} };
@@ -2322,10 +2696,14 @@ try { setAccent(+(localStorage.getItem('qzb.accent') ?? 1)); } catch (e) { setAc
 $('acc').oninput = e => setAccent(+e.target.value);
 const help = () => $('help').classList.toggle('hidden');
 $('hHelp').onclick = help; $('helpClose').onclick = help;
+$('hMut').onclick = mutate; $('hFav').onclick = favorite; $('hEd').onclick = toggleEditor;
+document.getElementById('ed').addEventListener('click', e => { if (e.target.dataset && e.target.dataset.act === 'close') { overlay.hideRight = false; $('hEd').classList.remove('primary'); } });
+document.getElementById('ed').addEventListener('dblclick', e => { const id = e.target.dataset && e.target.dataset.reset; if (id) editor.reset(id); });
+if (renderer) editor.applyPalettes(); else gpuReady.then(() => editor.applyPalettes());
 $('hPrev').onclick = () => selectPreset(-1); $('hNext').onclick = () => selectPreset(1); $('hAuto').onclick = toggleAuto; $('hRnd').onclick = randomize;
 $('hTap').onclick = tapNow; $('hDown').onclick = downNow; $('hFull').onclick = full; $('hSrc').onclick = toSrc;
 addEventListener('keydown', e => {
-  if (e.target.tagName === 'SELECT') return;
+  if (['SELECT', 'INPUT', 'TEXTAREA'].includes(e.target.tagName) || e.target.closest && e.target.closest('#ed')) { if (e.key === 'Escape' && editor.open) toggleEditor(); return; }
   const k = e.key.toLowerCase();
   if (k === 'd') overlay.visible = !overlay.visible;
   else if (k === 't') tapNow();
@@ -2333,6 +2711,7 @@ addEventListener('keydown', e => {
   else if (k === 'f') full();
   else if (k === '[') analyzer && analyzer.nudge(-0.01 * 1000);
   else if (k === ']') analyzer && analyzer.nudge(0.01 * 1000);
+  else if (k === 'escape' && editor.open) toggleEditor();
   else if (k === 'escape' && !document.fullscreenElement) toSrc();
   else if (k === 'arrowleft') selectPreset(-1);
   else if (k === 'h' || k === '?') help();
@@ -2341,6 +2720,9 @@ addEventListener('keydown', e => {
   else if (k === 'arrowright') selectPreset(1);
   else if (k === 'a') toggleAuto();
   else if (k === 'x') randomize();
+  else if (k === 'm') mutate();
+  else if (k === 's') favorite();
+  else if (k === 'e' && startEl.classList.contains('hidden')) toggleEditor();
   else if (k >= '1' && k <= '9') { manIdx = +k - 1 - 1; selectPreset(1); }
 });
 let idleT = 0;
@@ -2349,7 +2731,7 @@ addEventListener('pointermove', poke); addEventListener('pointerdown', poke);
 resize();
 // Debug-Zugriff in der Konsole: QZB.analyzer, QZB.renderer.u, QZB.bus …
 window.__PI = PI;
-window.QZB = { get analyzer() { return analyzer; }, get renderer() { return renderer; }, get bus() { return bus; }, src, director, overlay, CONFIG, PRESETS, randomPreset };
+window.QZB = { get analyzer() { return analyzer; }, get renderer() { return renderer; }, get bus() { return bus; }, src, director, overlay, CONFIG, PRESETS, randomPreset, editor, mutatePreset, checkedRandom: tag => checkedRandom(edCtx, tag), QUALITY };
 }
 </script>
 </body>
