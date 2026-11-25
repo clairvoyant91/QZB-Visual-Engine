@@ -26,6 +26,6 @@ Ein MilkDrop-artiger, aber visuell zeitgemässer Visualizer, der auf DnB (170–
 - Am Ende jeder grösseren Session: kurzer Status (was steht, was offen ist, nächster Schritt) und Eintrag im Status-Log von `docs/KONZEPT.md`.
 
 ## Aktueller Stand
-Phase 0 umgesetzt: `prototypes/phase0.html` (Live/Datei/Testsignal, Filterbank im AudioWorklet, Onsets, Kick/Snare/Hat-Klassifikation, Tempo/PLL/Downbeat, Breakdown/Build/Drop, WebGPU Feedback/Warp, Debug-Overlay).
-Analyse-Regressionstest: `node tools/analysis-harness.mjs` – nach jeder Änderung an Analyse/DSP laufen lassen und Werte mit dem Status-Log in `docs/KONZEPT.md` vergleichen.
-Nächster Schritt: Live-Test mit echten QZB-Tracks und DJ-Mixen, danach Phase 1.
+Phase 1 umgesetzt: `prototypes/phase1.html` (Phase 0 + HPSS-Wobble, Pattern-Memory → Downbeat/Halftime/Prior/Grid-Vorhersage/Fill, Bass-Stab-Event, schnelles Neu-Einrasten bei Tempowechsel, Szenario-Auswahl). `prototypes/phase0.html` bleibt als Referenz unverändert.
+Regressionstest: `node tools/analysis-harness.mjs` (Szenario-Suite) – nach jeder Änderung an Analyse/DSP laufen lassen und mit dem Status-Log in `docs/KONZEPT.md` vergleichen. Eigene Tracks: `docs/EVAL.md`.
+Nächster Schritt: Thomas exportiert QZB-Tracks (WAV + Drum-MIDI) → Harness → Klassifikator/Schwellen nachjustieren. Danach Phase 2 (Render-Engine: Partikel, SDF, Typo, Modulations-Matrix, Preset-Format) als `prototypes/phase2.html`.

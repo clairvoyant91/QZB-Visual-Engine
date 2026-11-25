@@ -1,143 +1,222 @@
-// Offline-Test der Analyse gegen das synthetische Testsignal (Ground Truth).
-// Aufruf: node tools/analysis-harness.mjs [prototypes/phase0.html] [--loops 2.2] [--sr 48000] [--noise 0] [--verbose]
-// Lädt DSP-Kern, Analyse und Testsignal direkt aus der HTML-Datei – kein Build, keine Kopie des Codes.
+// Offline-Evaluation der Analyse gegen Ground Truth. Lädt DSP-Kern, Analyse und Testsignal direkt aus der HTML-Datei.
+//
+//   node tools/analysis-harness.mjs                         → alle Szenarien, Übersichtstabelle
+//   node tools/analysis-harness.mjs --scenario halftime     → ein Szenario mit Details
+//   node tools/analysis-harness.mjs --wav track.wav --mid drums.mid [--map map.json] [--offset 0] [--bpm 174]
+//                                                           → eigener Track (Ableton-Export) gegen Drum-MIDI
+// Optionen: --file prototypes/phase1.html  --loops 2  --sr 48000  --noise 0  --details  --json
+// Phase 0: tools/analysis-harness-p0.mjs
 import fs from 'node:fs';
 import vm from 'node:vm';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const args = process.argv.slice(2);
-const file = args.find(a => a.endsWith('.html')) || new URL('../prototypes/phase0.html', import.meta.url).pathname;
-const opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? Number(args[i + 1]) : d; };
-const LOOPS = opt('loops', 2.2), SR = opt('sr', 48000), NOISE = opt('noise', 0), VERBOSE = args.includes('--verbose');
+const val = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
+const num = (k, d) => Number(val(k, d));
+const FILE = val('file', fileURLToPath(new URL('../prototypes/phase1.html', import.meta.url)));
+const LOOPS = num('loops', 2), SR = num('sr', 48000), NOISE = num('noise', 0), JSONOUT = args.includes('--json');
+const TOL = 0.03, SKIP = 4;
 
-const html = fs.readFileSync(file, 'utf8');
+// ---------- Code aus der HTML laden ----------
+const html = fs.readFileSync(FILE, 'utf8');
 const grab = id => { const m = html.match(new RegExp(`<script id="${id}"[^>]*>([\\s\\S]*?)</script>`)); if (!m) throw new Error('script ' + id); return m[1]; };
 const ctx = vm.createContext({ console });
 vm.runInContext(grab('cfg') + grab('dsp') + grab('analysis') + grab('testsignal') +
-  '\nglobalThis.X = { CONFIG, BAND_NAMES, QZBCore, Analyzer, genTestSignal, processorOptions };', ctx);
-const { CONFIG, QZBCore, Analyzer, genTestSignal, processorOptions } = ctx.X;
+  '\nglobalThis.X = { CONFIG, BAND_NAMES, QZBCore, Analyzer, genTestSignal, truthGrid, SCENARIOS, processorOptions };', ctx);
+const { CONFIG, QZBCore, Analyzer, genTestSignal, truthGrid, SCENARIOS, processorOptions } = ctx.X;
+const wobMin = CONFIG.wobble ? CONFIG.wobble.minConf : 0.2;
 
-const { L, R, truth } = genTestSignal(SR);
-const len = L.length, total = Math.round(len * LOOPS);
-const an = new Analyzer(SR, CONFIG);
-const core = new QZBCore(processorOptions(CONFIG), SR);
-core.post = m => an.push(m.frame, m.data);
-const bl = CONFIG.blockSize, bufL = new Float32Array(bl), bufR = new Float32Array(bl);
-let seed = 7; const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296 * 2 - 1; };
-const events = [], clockLog = [];
-const t0 = Date.now();
-for (let f = 0; f + bl <= total; f += bl) {
-  for (let i = 0; i < bl; i++) { const j = (f + i) % len; bufL[i] = L[j] + NOISE * rnd(); bufR[i] = R[j] + NOISE * rnd(); }
-  core.process([bufL, bufR], f);
-  if (an.events.length) { events.push(...an.events); an.events.length = 0; }
-  if (f % (bl * 94) === 0) {
-    const t = f / SR, w = x => x - Math.round(x);
-    clockLog.push({ t, bpm: an.bpm, locked: an.locked, state: an.state, str: an.strength,
-      phErr: w(an.beatPos(t) - t / truth.beat), barErr: w(an.barPos(t) - t / truth.bar) });
+// ---------- Lauf ----------
+function run(L, R, sr, loops) {
+  const len = L.length, total = Math.round(len * loops);
+  const an = new Analyzer(sr, CONFIG), core = new QZBCore(processorOptions(CONFIG), sr);
+  core.post = m => an.push(m.frame, m.data);
+  const bl = CONFIG.blockSize, bL = new Float32Array(bl), bR = new Float32Array(bl);
+  let seed = 7; const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296 * 2 - 1; };
+  const events = [], log = [], t0 = Date.now();
+  for (let f = 0; f + bl <= total; f += bl) {
+    for (let i = 0; i < bl; i++) { const j = (f + i) % len; bL[i] = L[j] + NOISE * rnd(); bR[i] = R[j] + NOISE * rnd(); }
+    core.process([bL, bR], f);
+    if (an.events.length) { events.push(...an.events); an.events.length = 0; }
+    if (f % (bl * 94) === 0) {
+      const t = f / sr;
+      log.push({ t, bpm: an.bpm, locked: an.locked, state: an.state, str: an.strength, ht: an.halftime ? 1 : 0,
+        pos: an.beatPos(t), barPos: an.barPos(t), wob: an.wobbleConf > wobMin ? an.wobbleRate : 0 });
+    }
   }
+  return { an, events, log, total: total / sr, cpu: (Date.now() - t0) / 1000 };
 }
-const cpu = (Date.now() - t0) / 1000;
 
-// Ground Truth über alle Loops ausrollen
-const T = truth.length, beat = truth.beat;
-const gt = [];
-for (let k = 0; k * T < total / SR; k++) for (const e of truth.events) { const t = e.t + k * T; if (t < total / SR) gt.push({ ...e, t }); }
-
-const SKIP = 4;   // Einschwingzeit
-const TOL = 0.03;
-function pr(detTypes, gtTypes) {
-  const D = events.filter(e => detTypes.includes(e.type) && e.t > SKIP);
+// ---------- Metriken ----------
+const wrap = x => x - Math.round(x);
+function prf(events, gt, detTypes, gtTypes) {
+  const D = events.filter(e => detTypes.includes(e.type) && e.t > SKIP).sort((a, b) => a.t - b.t);
   const G = gt.filter(e => gtTypes.includes(e.type) && e.t > SKIP);
-  const used = new Set(); let tp = 0, errs = [];
+  const used = new Uint8Array(D.length); let tp = 0, j0 = 0; const lat = [];
   for (const g of G) {
+    while (j0 < D.length && D[j0].t < g.t - TOL) j0++;
     let bi = -1, bd = TOL;
-    D.forEach((d, i) => { const dd = Math.abs(d.t - g.t); if (dd < bd && !used.has(i)) { bd = dd; bi = i; } });
-    if (bi >= 0) { used.add(bi); tp++; errs.push(D[bi].t - g.t); }
+    for (let j = j0; j < D.length && D[j].t < g.t + TOL; j++) { const d = Math.abs(D[j].t - g.t); if (d < bd && !used[j]) { bd = d; bi = j; } }
+    if (bi >= 0) { used[bi] = 1; tp++; lat.push(Math.max(D[bi].emitT ?? D[bi].t, D[bi].t) - g.t); }
   }
   const P = D.length ? tp / D.length : 0, Rc = G.length ? tp / G.length : 0;
-  const mean = errs.length ? errs.reduce((a, b) => a + b, 0) / errs.length : 0;
-  return { det: D.length, gt: G.length, tp, precision: P, recall: Rc, f1: P + Rc ? 2 * P * Rc / (P + Rc) : 0, meanOffMs: mean * 1000 };
+  lat.sort((a, b) => a - b);
+  return { det: D.length, gt: G.length, P, R: Rc, F1: P + Rc ? 2 * P * Rc / (P + Rc) : 0,
+    latMs: lat.length ? lat.reduce((a, b) => a + b, 0) / lat.length * 1000 : NaN, lat90: lat.length ? lat[Math.floor(lat.length * 0.9)] * 1000 : NaN };
 }
-const fmt = r => `P ${(r.precision * 100).toFixed(1)}%  R ${(r.recall * 100).toFixed(1)}%  F1 ${(r.f1 * 100).toFixed(1)}%  (det ${r.det} / gt ${r.gt}, Offset ${r.meanOffMs.toFixed(1)} ms)`;
 
-// Phase/Downbeat: Clock zur jeweiligen Zeit gegen das echte Raster (online gemessen, ~250 ms Raster)
-const lockedLog = clockLog.filter(c => c.locked && c.t > SKIP);
-const ph = lockedLog.map(c => c.phErr), barP = lockedLog.map(c => c.barErr);
+function evaluate(res, truth, synthetic) {
+  const { an, events, log, total } = res;
+  const T = truth.length, gt = [];
+  for (let k = 0; k * T < total; k++) for (const e of truth.events) { const t = e.t + k * T; if (t < total) gt.push({ ...e, t }); }
+  // Hats, die mit Kick/Snare zusammenfallen, sind absichtlich unterdrückt
+  const drumT = gt.filter(e => e.type !== 'hat').map(e => e.t).sort((a, b) => a - b);
+  let di = 0;
+  for (const e of gt) if (e.type === 'hat') { while (di < drumT.length && drumT[di] < e.t - TOL) di++; if (di < drumT.length && Math.abs(drumT[di] - e.t) < TOL) e.type = 'hatMasked'; }
 
-const bpmFinal = an.bpm;
-const kick = pr(['kick'], ['kick']);
-const snareAll = pr(['snare', 'breakSnare'], ['snare', 'ghost']);
-const snareMain = pr(['snare'], ['snare']);
-// Hats, die mit Kick/Snare zusammenfallen, sind absichtlich unterdrückt → aus der Truth nehmen
-const drumT = gt.filter(e => e.type !== 'hat').map(e => e.t);
-for (const e of gt) if (e.type === 'hat' && drumT.some(t => Math.abs(t - e.t) < 0.03)) e.type = 'hatMasked';
-const hat = pr(['hat'], ['hat']);
+  const m = { cpu: res.cpu, x: total / res.cpu, bpm: an.bpm, bpmTruth: truthGrid(truth, total - 0.01).sec.bpm };
+  const lockAt = log.find(c => c.locked); m.lockS = lockAt ? lockAt.t : NaN;
+  // Phase / Downbeat gegen das Truth-Raster (online, ~250 ms Raster)
+  const ph = [], db = [];
+  for (const c of log) {
+    if (!c.locked || c.t < SKIP) continue;
+    const g = truthGrid(truth, c.t);
+    ph.push(Math.abs(wrap(c.pos - g.beat)) * g.sec.beat * 1000);
+    db.push(Math.abs(wrap(c.barPos - g.bar)) < 0.05 ? 1 : 0);
+  }
+  ph.sort((a, b) => a - b);
+  m.phaseMs = ph.length ? ph.reduce((a, b) => a + b, 0) / ph.length : NaN;
+  m.phase90 = ph.length ? ph[Math.floor(ph.length * 0.9)] : NaN;
+  m.downbeat = db.length ? db.reduce((a, b) => a + b, 0) / db.length : NaN;
+  m.kick = prf(events, gt, ['kick'], ['kick']);
+  m.snareMain = prf(events, gt, ['snare'], ['snare']);
+  m.snareAll = prf(events, gt, ['snare', 'breakSnare'], ['snare', 'ghost']);
+  m.hat = prf(events, gt, ['hat'], ['hat']);
+  const pred = events.filter(e => e.predicted && e.t > SKIP);
+  m.pred = pred.length;
+  m.predFalse = pred.filter(e => !gt.some(g => (e.type === 'kick' ? g.type === 'kick' : g.type === 'snare' || g.type === 'ghost') && Math.abs(g.t - e.t) < TOL)).length;
+  if (!synthetic) return m;
 
-console.log(`Datei: ${file}`);
-console.log(`Signal: ${(total / SR).toFixed(1)} s @ ${SR} Hz, Rauschen ${NOISE}, CPU ${cpu.toFixed(2)} s (${(total / SR / cpu).toFixed(0)}× Echtzeit)`);
-console.log(`BPM final ${bpmFinal.toFixed(3)} (Soll ${truth.bpm}), Strength ${an.strength.toFixed(3)}, locked ${an.locked}, Halftime ${an.halftime}`);
-const lockAt = clockLog.find(c => c.locked); console.log(`Lock nach ${lockAt ? lockAt.t.toFixed(2) + ' s' : '–'}`);
-const absMs = a => (a.reduce((s, x) => s + Math.abs(x), 0) / a.length * beat * 1000).toFixed(1);
-console.log(`Phasenfehler (online): Ø ${absMs(ph)} ms, max ${(Math.max(...ph.map(Math.abs)) * beat * 1000).toFixed(1)} ms`);
-console.log(`Downbeat: Ø Abweichung ${absMs(barP.map(x => x * 4))} ms, korrekt in ${(barP.filter(x => Math.abs(x) < 0.05).length / barP.length * 100).toFixed(0)}% der Takte`);
-console.log('Kick        ' + fmt(kick));
-console.log('Snare main  ' + fmt(snareMain));
-console.log('Snare alle  ' + fmt(snareAll));
-console.log('Hats        ' + fmt(hat));
+  // Halftime pro Messpunkt (nach 2 Takten Einschwingen je Sektion)
+  let hi = 0, hiN = 0, ho = 0, hoN = 0;
+  for (const c of log) {
+    if (!c.locked || c.t < SKIP) continue; const g = truthGrid(truth, c.t), s = g.sec;
+    if (s.type !== 'drop' || g.bar % truth.bars - s.bar0 < 2) continue;
+    if (s.halftime) { hiN++; hi += c.ht; } else { hoN++; ho += c.ht; }
+  }
+  m.htHit = hiN ? hi / hiN : NaN; m.htFalse = hoN ? ho / hoN : NaN;
+  // Fills: Event innerhalb des Fill-Takts
+  const fills = []; for (let k = 0; k * T < total; k++) for (const f of truth.fills) { const t = f.t + k * T; if (t > SKIP && t < total - 2) fills.push(t); }
+  const det = events.filter(e => e.type === 'fill' && e.t > SKIP);
+  const barLen = t => truthGrid(truth, t).sec.beat * 4;
+  m.fillN = fills.length;
+  m.fillHit = fills.filter(ft => det.some(e => e.t >= ft - 0.05 && e.t < ft + barLen(ft))).length;
+  m.fillFalse = det.filter(e => !fills.some(ft => e.t >= ft - 0.05 && e.t < ft + barLen(ft))).length;
+  // Wobble: Anteil korrekter Raster-Messungen in Drop-Sektionen mit Reese/Neuro
+  let wOk = 0, wN = 0;
+  for (const c of log) {
+    if (c.t < SKIP) continue; const s = truthGrid(truth, c.t).sec, tl = c.t % T;
+    if (s.type !== 'drop' || !s.wob || tl - s.t0 < 2 || s.t1 - tl < 0.5) continue;
+    wN++; if (Math.abs(c.wob - s.bpm / 60 * s.wob) < 0.15) wOk++;
+  }
+  m.wobble = wN ? wOk / wN : NaN;
+  m.structure = events.filter(e => ['drop', 'breakdownStart', 'buildStart'].includes(e.type)).map(e => ({ type: e.type, bar: truthGrid(truth, e.t).bar % truth.bars }));
+  m.expect = truth.sections.map(s => `${s.type}@${s.bar0}`).join(' ');
+  return m;
+}
 
-const struct = events.filter(e => ['drop', 'breakdownStart', 'buildStart'].includes(e.type));
-console.log('Struktur (ist → soll):');
-for (const e of struct) {
-  const loopT = e.t % T, bar = loopT / truth.bar;
-  console.log(`  ${e.type.padEnd(15)} ${e.t.toFixed(2)} s  = Takt ${bar.toFixed(2)} im Loop`);
-}
-console.log(`  soll: breakdownStart Takt 16, buildStart Takt 24, drop Takt 0 (jeder Loop-Neustart, ${T.toFixed(2)} s)`);
-const phr = events.filter(e => e.type === 'phraseStart');
-console.log(`Phrasen-Events: ${phr.length}, erste: ${phr.slice(0, 6).map(e => (e.t % T / truth.bar).toFixed(1) + '/' + e.len).join(' ')}`);
-console.log(`Wobble: ${an.wobbleRate.toFixed(2)} Hz (Soll ${(truth.bpm / 60 * 2).toFixed(2)} im Drop; Endzustand = ${an.state})`);
-if (args.includes('--diag')) {
-  // Merkmalsverteilung der Drum-Detektionen nach echtem Typ
-  const agg = {};
-  for (const e of events.filter(e => e.f && e.t > SKIP)) {
-    let best = null, bd = TOL; for (const g of gt) { const dd = Math.abs(g.t - e.t); if (dd < bd) { bd = dd; best = g; } }
-    const k = best ? best.type : 'none'; (agg[k] = agg[k] || []).push(e.f);
+// ---------- WAV + MIDI (eigene Tracks) ----------
+function readWav(file) {
+  const b = fs.readFileSync(file); let p = 12, fmt = null, data = null;
+  if (b.toString('ascii', 0, 4) !== 'RIFF' || b.toString('ascii', 8, 12) !== 'WAVE') throw new Error('kein WAV: ' + file);
+  while (p + 8 <= b.length) {
+    const id = b.toString('ascii', p, p + 4), sz = b.readUInt32LE(p + 4);
+    if (id === 'fmt ') fmt = { tag: b.readUInt16LE(p + 8), ch: b.readUInt16LE(p + 10), sr: b.readUInt32LE(p + 12), bits: b.readUInt16LE(p + 22) };
+    if (id === 'data') data = b.subarray(p + 8, p + 8 + sz);
+    p += 8 + sz + (sz & 1);
   }
-  for (const [k, a] of Object.entries(agg)) {
-    const q = (i, p) => { const v = a.map(x => x[i]).sort((x, y) => x - y); return v[Math.floor(p * (v.length - 1))].toFixed(1); };
-    if (!a.length) continue;
-    console.log(`  ${k.padEnd(9)} n=${String(a.length).padStart(3)}  ` + a[0].map((_, i) => `f${i} p10 ${q(i, .1)} med ${q(i, .5)} p90 ${q(i, .9)}`).join(' | '));
+  if (!fmt || !data) throw new Error('WAV ohne fmt/data');
+  const tag = fmt.tag === 0xfffe ? (fmt.bits === 32 ? 3 : 1) : fmt.tag, bps = fmt.bits / 8, n = Math.floor(data.length / (bps * fmt.ch));
+  const L = new Float32Array(n), R = new Float32Array(n);
+  const rd = o => tag === 3 ? data.readFloatLE(o) : fmt.bits === 16 ? data.readInt16LE(o) / 32768 : fmt.bits === 24 ? data.readIntLE(o, 3) / 8388608 : data.readInt32LE(o) / 2147483648;
+  for (let i = 0; i < n; i++) { const o = i * bps * fmt.ch; L[i] = rd(o); R[i] = fmt.ch > 1 ? rd(o + bps) : L[i]; }
+  return { L, R, sr: fmt.sr };
+}
+function readMidi(file) {
+  const b = fs.readFileSync(file); if (b.toString('ascii', 0, 4) !== 'MThd') throw new Error('kein MIDI: ' + file);
+  const ntr = b.readUInt16BE(10), div = b.readUInt16BE(12); let p = 14;
+  const notes = [], tempos = [{ tick: 0, us: 500000 }];
+  for (let tr = 0; tr < ntr && p < b.length; tr++) {
+    const end = p + 8 + b.readUInt32BE(p + 4); p += 8; let tick = 0, rs = 0;
+    const vlq = () => { let v = 0, c; do { c = b[p++]; v = (v << 7) | (c & 127); } while (c & 128); return v; };
+    while (p < end) {
+      tick += vlq(); let st = b[p];
+      if (st & 128) p++; else st = rs;
+      if (st === 0xff) { const ty = b[p++], ln = vlq(); if (ty === 0x51) tempos.push({ tick, us: b.readUIntBE(p, 3) }); p += ln; continue; }
+      if (st === 0xf0 || st === 0xf7) { p += vlq(); continue; }
+      rs = st; const hi = st & 0xf0;
+      if (hi === 0x90 || hi === 0x80) { const n = b[p], v = b[p + 1]; p += 2; if (hi === 0x90 && v > 0) notes.push({ tick, note: n, vel: v }); }
+      else if (hi === 0xc0 || hi === 0xd0) p += 1; else p += 2;
+    }
+    p = end;
+  }
+  tempos.sort((a, c) => a.tick - c.tick);
+  const sec = tick => { let t = 0, last = tempos[0]; for (const tm of tempos.slice(1)) { if (tm.tick > tick) break; t += (tm.tick - last.tick) / div * last.us / 1e6; last = tm; } return t + (tick - last.tick) / div * last.us / 1e6; };
+  return { notes: notes.map(n => ({ ...n, t: sec(n.tick) })), bpm: 60e6 / tempos[tempos.length - 1].us };
+}
+
+// ---------- Ausgabe ----------
+const pct = x => x === undefined || Number.isNaN(x) ? '   – ' : ((x * 100).toFixed(0) + '%').padStart(5);
+const ms = x => x === undefined || Number.isNaN(x) ? '    –' : x.toFixed(1).padStart(5);
+
+function detail(name, m) {
+  console.log(`\n== ${name}  (CPU ${m.cpu.toFixed(2)} s, ${m.x.toFixed(0)}× Echtzeit)`);
+  console.log(`BPM ${m.bpm.toFixed(2)} (Soll ${m.bpmTruth.toFixed(2)}), Lock ${m.lockS.toFixed(2)} s, Phase Ø ${m.phaseMs.toFixed(1)} ms (p90 ${m.phase90.toFixed(1)}), Downbeat ${pct(m.downbeat)}`);
+  const row = (k, r) => console.log(`  ${k.padEnd(11)} P ${pct(r.P)}  R ${pct(r.R)}  F1 ${pct(r.F1)}  det ${String(r.det).padStart(4)} / gt ${String(r.gt).padStart(4)}  Latenz Ø ${ms(r.latMs)} ms  p90 ${ms(r.lat90)} ms`);
+  row('Kick', m.kick); row('Snare main', m.snareMain); row('Snare alle', m.snareAll); row('Hats', m.hat);
+  console.log(`  Vorhersagen ${m.pred} (falsch ${m.predFalse})`);
+  if (m.structure) {
+    console.log(`  Halftime erkannt ${pct(m.htHit)}, fälschlich ${pct(m.htFalse)} · Fills ${m.fillHit}/${m.fillN} (falsch ${m.fillFalse}) · Wobble korrekt ${pct(m.wobble)}`);
+    console.log(`  Struktur soll: ${m.expect}`);
+    console.log(`  Struktur ist:  ${m.structure.map(s => `${s.type.replace('Start', '')}@${s.bar.toFixed(2)}`).join(' ') || '–'}`);
   }
 }
-if (VERBOSE) {
-  console.log('Clock-Verlauf:'); for (const c of clockLog.filter((_, i) => i % 4 === 0)) console.log(`  ${c.t.toFixed(1)}s bpm ${c.bpm.toFixed(2)} str ${c.str.toFixed(2)} ${c.locked ? 'L' : '-'} ${c.state}`);
-  const ks = events.filter(e => e.type === 'kick' || e.type === 'snare' || e.type === 'breakSnare').slice(0, 40);
-  for (const e of ks) console.log(`  ${e.type.padEnd(10)} ${e.t.toFixed(3)} z=${e.z.toFixed(1)} f=${e.f.map(x => x.toFixed(1)).join(',')}`);
-  console.log('Phase/Bar-Fehler-Verlauf:'); for (const c of clockLog.filter((_, i) => i % 8 === 0)) console.log(`  ${c.t.toFixed(1)}s ph ${(c.phErr * truth.beat * 1000).toFixed(1)}ms bar ${c.barErr.toFixed(2)} ${c.state}`);
-}
-if (args.includes('--fp')) {
-  // False Positives pro Typ mit Position im Loop (Takt.16tel)
-  const T16 = truth.beat / 4;
-  for (const ty of ['kick', 'snare']) {
-    const gtT = gt.filter(e => (ty === 'kick' ? ['kick'] : ['snare', 'ghost']).includes(e.type)).map(e => e.t);
-    const fp = events.filter(e => e.type === ty && e.t > SKIP && !gtT.some(t => Math.abs(t - e.t) < TOL));
-    console.log(`FP ${ty}: ${fp.length}`, fp.slice(0, 30).map(e => { const lt = e.t % T, st = Math.round(lt / T16); return `${Math.floor(st / 16)}.${st % 16}${e.f ? '(' + e.f.map(x => x.toFixed(0)).join('/') + ')' : ''}`; }).join(' '));
+
+if (val('wav')) {
+  if (!val('mid')) throw new Error('--mid fehlt');
+  const w = readWav(val('wav')), mid = readMidi(val('mid'));
+  const map = val('map') ? JSON.parse(fs.readFileSync(val('map'), 'utf8')) : { kick: [35, 36], snare: [37, 38, 39, 40], hat: [42, 44, 46] };
+  const off = num('offset', 0), bpm = num('bpm', mid.bpm), beat = 60 / bpm;
+  const ev = [];
+  for (const n of mid.notes) {
+    const type = Object.keys(map).find(k => map[k].includes(n.note)); if (!type) continue;
+    const t = n.t + off, pos = t / beat, r = ((Math.round(pos) % 4) + 4) % 4, back = Math.abs(wrap(pos)) < 0.1 && (r === 1 || r === 3);
+    ev.push({ t, type: type === 'snare' ? (back ? 'snare' : 'ghost') : type });
   }
-}
-if (args.includes('--hats')) {
-  const T16 = truth.beat / 4, pos = t => { const st = Math.round((t % T) / T16); return `${Math.floor(st / 16)}.${st % 16}`; };
-  const H = gt.filter(e => e.type === 'hat' && e.t > SKIP && e.t < T + SKIP), D = events.filter(e => e.type === 'hat');
-  const fn = H.filter(g => !D.some(d => Math.abs(d.t - g.t) < TOL));
-  const fp = D.filter(d => d.t > SKIP && d.t < T + SKIP && !gt.some(g => g.type === 'hat' && Math.abs(d.t - g.t) < TOL));
-  console.log(`Hat FN (1. Loop) ${fn.length}: ` + fn.map(e => pos(e.t)).join(' '));
-  console.log(`Hat FP (1. Loop) ${fp.length}: ` + fp.map(e => pos(e.t)).join(' '));
-}
-// Wobble-Verlauf im Drop prüfen (eigener Lauf über einen Loop)
-{
-  const an2 = new Analyzer(SR, CONFIG), core2 = new QZBCore(processorOptions(CONFIG), SR); core2.post = m => an2.push(m.frame, m.data);
-  const rates = [];
-  for (let f = 0; f + bl <= len; f += bl) {
-    core2.process([L.subarray(f, f + bl), R.subarray(f, f + bl)], f);
-    if (f % (bl * 188) === 0 && f / SR > 3 && f / SR < 16 * truth.bar) rates.push(an2.wobbleConf > 0.2 ? an2.wobbleRate : 0);
+  ev.sort((a, b) => a.t - b.t);
+  const length = w.L.length / w.sr, bars = Math.max(1, Math.floor(length / (4 * beat)));
+  const truth = { bpm, beat, bar: 4 * beat, length, bars, events: ev, fills: [], sections: [{ type: 'drop', t0: 0, t1: length, bar0: 0, bars, bpm, beat }] };
+  const m = evaluate(run(w.L, w.R, w.sr, 1), truth, false);
+  console.log(`Track: ${path.basename(val('wav'))} (${length.toFixed(1)} s @ ${w.sr} Hz), MIDI: ${mid.notes.length} Noten, Tempo ${bpm.toFixed(2)} BPM`);
+  console.log('Hinweis: Snare main/ghost wird aus der Grid-Position (Beat 2/4) abgeleitet – bei Halftime-Parts ist «Snare alle» aussagekräftiger.');
+  detail(path.basename(val('wav')), m);
+  if (JSONOUT) console.log(JSON.stringify(m));
+} else {
+  const names = val('scenario') && val('scenario') !== 'all' ? [val('scenario')] : Object.keys(SCENARIOS);
+  const all = {};
+  for (const n of names) {
+    const { L, R, truth } = genTestSignal(SR, { scenario: n });
+    all[n] = evaluate(run(L, R, SR, LOOPS), truth, true);
+    if (names.length === 1 || args.includes('--details')) detail(n, all[n]);
   }
-  const ok = rates.filter(x => Math.abs(x - truth.bpm / 60 * 2) < 0.2).length;
-  console.log(`Wobble im Drop: ${(ok / rates.length * 100).toFixed(0)}% der Messungen = 1/8 (${(truth.bpm / 60 * 2).toFixed(2)} Hz); Werte: ${[...new Set(rates.map(x => x.toFixed(1)))].join(', ')}`);
+  if (names.length > 1) {
+    console.log(`\nDatei: ${path.relative(process.cwd(), FILE)} · ${SR} Hz · ${LOOPS} Loops · Rauschen ${NOISE}`);
+    console.log('Szenario   ΔBPM  Phase  Down  Kick SnMain SnAll  Hats  LatK  LatS  Pred(f)   HT+   HT−  Fill(f)   Wob');
+    for (const [n, m] of Object.entries(all)) {
+      console.log(`${n.padEnd(9)} ${(m.bpm - m.bpmTruth).toFixed(2).padStart(5)} ${ms(m.phaseMs)} ${pct(m.downbeat)} ${pct(m.kick.F1)} ${pct(m.snareMain.F1)} ${pct(m.snareAll.F1)} ${pct(m.hat.F1)} ${ms(m.kick.latMs)} ${ms(m.snareMain.latMs)} ${String(m.pred).padStart(4)}(${String(m.predFalse).padStart(2)}) ${pct(m.htHit)} ${pct(m.htFalse)} ${m.fillHit}/${m.fillN}(${m.fillFalse}) ${pct(m.wobble)}`);
+    }
+    console.log('Phase/Latenz in ms. Latenz = Ankunft des Events beim Renderer minus echter Onset (inkl. 4×128-Batch). HT+ = Halftime erkannt, HT− = fälschlich.');
+  }
+  if (JSONOUT) console.log(JSON.stringify(all));
 }

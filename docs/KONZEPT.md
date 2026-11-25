@@ -1,6 +1,6 @@
 # QZB Visual Engine – Konzept & Leitfaden
 
-Stand: 25.11.2026 · Status: Phase 0 umgesetzt, Live-Test offen
+Stand: 25.11.2026 · Status: Phase 1 umgesetzt (synthetisch validiert), Test mit echten Tracks offen
 
 ## 0. Kurzfassung
 
@@ -77,13 +77,21 @@ Hinweis: Ein eigenes «Claude-Animationssystem» gibt es nicht – gemeint ist, 
 - **Fill:** Onset-Dichte im letzten Takt einer Phrase deutlich erhöht.
 
 ### 2.7 Reese-Bewegung
-- Modulationsrate im Mid-Band messen (Amplituden-/Centroid-Modulation) → Wobble-Rate als eigener kontinuierlicher Modulator.
+- ~~Modulationsrate im Mid-Band messen~~ → **seit Phase 1:** HPSS (STFT 1024/256, Median über Zeit/Frequenz) im DSP-Kern, harmonische Energie im Band **400–1600 Hz** (Reese-Obertöne; Kick-Sweep und Snare-Body liegen tiefer und werden von HPSS allein nicht sauber getrennt).
+- Rate nur aus tempo-synchronen Kandidaten (1/4, 1/8T, 1/8, 1/16T, 1/16), Hochpass über 2 Beats gegen Schwebungen/Notenwechsel.
+- Grenze: gegatete Bass-Stabs (Neuro) sind perkussiv → HPSS entfernt sie, ein LFO darunter ist dann nicht messbar.
+
+### 2.8a Pattern-Memory (seit Phase 1)
+- Wahrscheinlichkeit für Kick/Snare pro 16tel (absolut zum Beat-Raster), EMA pro Takt (`alpha` 0.5).
+- Daraus: **Downbeat + Halftime** (Hypothesen-Score über 4 Rotationen × normal/halftime), **Klassifikations-Prior** (P(Kick) − P(Snare) am Step), **Grid-Vorhersage** und **Fill-Erkennung** (Drum-Dichte der letzten 2 Beats vs. Ø der letzten Drop-Takte).
+- **Grid-Vorhersage:** Steps mit P ≥ 0.8 werden ~16 ms vor dem Grid-Zeitpunkt als Event gesendet (`predicted: true`), der echte Treffer bestätigt nur. Gesperrt bei unsicherer Phase (PLL-Fehler > 6 ms), im letzten Takt vor 4er-Grenzen, nach einem Fill und nach einem Fehltreffer bis Taktende.
+- **Bass-Stab:** Low-End-Transient ohne Click und leise → Event `bass` statt `kick`.
 
 ### 2.8 Feature-Bus (einzige Schnittstelle zwischen Analyse und Rendering)
 
 ```text
-continuous:  sub, kick, snare, mids, hats, rms, centroid, flux, flatness, width, wobbleRate, energyLong
-events:      kick, snare, breakSnare, hat, drop, breakdownStart, buildStart, fill, phraseStart
+continuous:  sub, kick, snare, mids, hats, rms, centroid, flux, flatness, width, harm, wobbleRate, wobbleConf, energyLong
+events:      kick, snare, breakSnare, hat, bass, drop, breakdownStart, buildStart, fill, phraseStart   (+ predicted: true bei Vorhersage)
 clock:       bpm, beatPhase (0–1), barPhase (0–1), phrasePhase (0–1), beatIndex, barIndex, halftime (bool)
 ```
 
@@ -155,8 +163,8 @@ Jeder Visual-Parameter kann von jedem Feature moduliert werden (Ableton/Bitwig-M
 
 | Phase | Inhalt | Ergebnis |
 |---|---|---|
-| **0** | Browser-Prototyp: Live-Input, Bänder, Onsets, BPM/Phase, Debug-Overlay, erster Feedback/Warp-Layer | Single-File-HTML |
-| **1** | Analyse robust: Kick/Snare-Klassifikation, Phrasen, Halftime; Evaluation gegen MIDI-Ground-Truth | Messbare Erkennungsqualität |
+| **0** ✅ | Browser-Prototyp: Live-Input, Bänder, Onsets, BPM/Phase, Debug-Overlay, erster Feedback/Warp-Layer | Single-File-HTML |
+| **1** ✅ | Analyse robust: Kick/Snare-Klassifikation, Phrasen, Halftime; Evaluation gegen MIDI-Ground-Truth | Messbare Erkennungsqualität |
 | **2** | Render-Engine: Feedback, Partikel, SDF, Typo, Post; Modulations-Matrix; Preset-Format | Erste Show-taugliche Szenen |
 | **3** | Desktop-Wrapper: Spout/NDI, OSC, MIDI, Link | Resolume-Integration |
 | **4** | Director, Preset-Bibliothek, Show-UI | Live-Einsatz |
@@ -177,6 +185,11 @@ Jeder Visual-Parameter kann von jedem Feature moduliert werden (Ableton/Bitwig-M
 ## 8. Status-Log
 
 - 25.11.2026 – Konzept erstellt.
+- 25.11.2026 – **Phase 1 umgesetzt** (`prototypes/phase1.html`, Harness v2 `tools/analysis-harness.mjs`, Anleitung `docs/EVAL.md`).
+  - Neu: Szenario-Generator (Standard, Halftime, Amen, Liquid, Neuro mit Bass-Stabs, Tempo-Sprung 172→176) mit Ground Truth; WAV+MIDI-Import für eigene Ableton-Exporte; HPSS-Wobble; Pattern-Memory → Downbeat/Halftime/Prior/Vorhersage/Fill; Bass-Stab-Event; schnelles Neu-Einrasten bei Tempowechsel; PLL-Frequenzkorrektur nur bei engen Treffern im Drop.
+  - Suite @48 kHz, 2 Loops (F1 in %, Latenz Ø ms Kick/Snare): Standard Kick 100 / Snare 98 / Hats 98, Phase 1.1 ms, Latenz 12/14, Fills 2/2, Wobble 100 % · Halftime: erkannt 88 %, nie fälschlich, Snare main 85 % · Amen: Kick 97, Snare 95 · Liquid: Kick 96, Snare 100, Hats 72 (Hats im Snare-Tail), Fills 0/2 · Neuro: Kick 78, Hats 86, Phase 4 ms, Wobble 0 % · Tempo-Sprung: Neu-Einrasten ≈ 2 s (vorher 6–8 s). 44.1 kHz und Rauschen −30 dB: gleichwertig.
+  - Latenz: Ø 12–17 ms statt ~30 ms (Vorhersagen ≈ 0 ms, erkannte Treffer ≈ 27 ms). Falsche Vorhersagen 1–7 % der gesendeten.
+  - Offen: Test mit echten QZB-Tracks/Mixen (`docs/EVAL.md`). Hat-Latenz ≈ 35 ms (Hats warten auf Drum-Klassifikation). Neuro (Kick-Recall nach Bass-Stabs), leise Liquid-Fills.
 - 25.11.2026 – **Phase 0 umgesetzt** (`prototypes/phase0.html`, Test-Harness `tools/analysis-harness.mjs`).
   - Messung gegen synthetisches Testsignal (32 Takte @174, 2.2 Loops, 48 kHz): BPM 174.02, Lock nach 3.3 s, Phasenfehler Ø 0.9 ms (max 4.4 ms), Downbeat 96 % der Takte (Rest = Einschwingen), F1 Kick 99.3 %, Snare (Backbeat) 97.0 %, Hats 98.1 %. Breakdown +0.16 Takte, Build +0.67 Takte (Dichte-Fenster 1 Takt), Drop exakt auf der 1. Robust bei 44.1 kHz und mit Rauschen (−30 dB); bei −20 dB Rauschen fallen nur Hats ab.
   - Abweichungen vom Konzept: Kick/Snare-Klassifikation über Band-Verhältnisse des Leistungszuwachses (kickBody/snareBody, snareBody/snareCrack) statt reiner dB-Anstiege – dB-Anstiege kippen, wenn ein Band vorher leer ist (Build ohne Sub). Tempo: ACF nur für Lock und Sprünge, Feinkorrektur durch PLL 2. Ordnung. Ohne Drums (Breakdown) läuft die Clock frei.
