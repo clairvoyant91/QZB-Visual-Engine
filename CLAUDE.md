@@ -26,4 +26,6 @@ Ein MilkDrop-artiger, aber visuell zeitgemässer Visualizer, der auf DnB (170–
 - Am Ende jeder grösseren Session: kurzer Status (was steht, was offen ist, nächster Schritt) und Eintrag im Status-Log von `docs/KONZEPT.md`.
 
 ## Aktueller Stand
-Phase 0 (Browser-Prototyp mit Live-Input, Analyse und Debug-Overlay, erster Feedback/Warp-Layer) – noch nicht begonnen.
+Phase 0 umgesetzt: `prototypes/phase0.html` (Live/Datei/Testsignal, Filterbank im AudioWorklet, Onsets, Kick/Snare/Hat-Klassifikation, Tempo/PLL/Downbeat, Breakdown/Build/Drop, WebGPU Feedback/Warp, Debug-Overlay).
+Analyse-Regressionstest: `node tools/analysis-harness.mjs` – nach jeder Änderung an Analyse/DSP laufen lassen und Werte mit dem Status-Log in `docs/KONZEPT.md` vergleichen.
+Nächster Schritt: Live-Test mit echten QZB-Tracks und DJ-Mixen, danach Phase 1.

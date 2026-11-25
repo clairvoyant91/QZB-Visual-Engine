@@ -1,6 +1,6 @@
 # QZB Visual Engine – Konzept & Leitfaden
 
-Stand: 25.11.2026 · Status: Planung, Phase 0 offen
+Stand: 25.11.2026 · Status: Phase 0 umgesetzt, Live-Test offen
 
 ## 0. Kurzfassung
 
@@ -176,4 +176,10 @@ Jeder Visual-Parameter kann von jedem Feature moduliert werden (Ableton/Bitwig-M
 
 ## 8. Status-Log
 
-- 25.11.2026 – Konzept erstellt. Nächster Schritt: Phase 0.
+- 25.11.2026 – Konzept erstellt.
+- 25.11.2026 – **Phase 0 umgesetzt** (`prototypes/phase0.html`, Test-Harness `tools/analysis-harness.mjs`).
+  - Messung gegen synthetisches Testsignal (32 Takte @174, 2.2 Loops, 48 kHz): BPM 174.02, Lock nach 3.3 s, Phasenfehler Ø 0.9 ms (max 4.4 ms), Downbeat 96 % der Takte (Rest = Einschwingen), F1 Kick 99.3 %, Snare (Backbeat) 97.0 %, Hats 98.1 %. Breakdown +0.16 Takte, Build +0.67 Takte (Dichte-Fenster 1 Takt), Drop exakt auf der 1. Robust bei 44.1 kHz und mit Rauschen (−30 dB); bei −20 dB Rauschen fallen nur Hats ab.
+  - Abweichungen vom Konzept: Kick/Snare-Klassifikation über Band-Verhältnisse des Leistungszuwachses (kickBody/snareBody, snareBody/snareCrack) statt reiner dB-Anstiege – dB-Anstiege kippen, wenn ein Band vorher leer ist (Build ohne Sub). Tempo: ACF nur für Lock und Sprünge, Feinkorrektur durch PLL 2. Ordnung. Ohne Drums (Breakdown) läuft die Clock frei.
+  - Einschätzung: Klassifikator ist auf das Testsignal kalibriert (`CONFIG.classify`) – an echten Tracks nachjustieren.
+  - Offen: Reese-Wobble-Rate funktioniert ohne Drums (1/8 korrekt), im vollen Mix nicht → Phase 1 mit HPSS (harmonisch/perkussiv-Trennung). Fill-Event noch nicht implementiert. Detektionslatenz Kick/Snare ≈ 16 ms Klassifikationsfenster + 10.7 ms Batch → bei Live-Input über 30 ms-Ziel; Phase 1: grid-basierte Vorhersage (Events auf erwarteten Grid-Positionen vorziehen).
+  - Gefunden: Chrome blockiert Blob-AudioWorklets bei `file://` → Data-URL-Fallback; ScriptProcessor als letzter Fallback. Im Claude-Artifact ist das Mikrofon gesperrt.

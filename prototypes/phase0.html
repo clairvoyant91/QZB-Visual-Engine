@@ -1,0 +1,1184 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QZB Visual Engine P0</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&family=JetBrains+Mono&display=swap">
+<style>
+/* VOICE: Werkzeug, nicht Werbung – stumm, präzise, nachts.
+   IDEA: Mischpult-Metering über einer Projektion.
+   PICTURE: das Feedback-Bild selbst, vollflächig.
+   COLOUR and TYPE: Schwarz, Weiss, ein Signalrot; Inter + JetBrains Mono fürs Metering.
+   LAYOUT: Vollbild-Canvas, Overlay oben/unten, Start-Panel mittig. */
+:root{color-scheme:dark;--bg:#000;--ink:#e9e9e6;--dim:#7d7d78;--acc:#ff2e1f}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;font:15px/1.45 Inter,system-ui,sans-serif}
+canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
+#dbg{pointer-events:none}
+#start{position:fixed;inset:0;display:grid;place-items:center;padding:24px;background:radial-gradient(circle at 50% 40%,#111 0,#000 70%)}
+#start .box{width:min(440px,100%)}
+#start h1{font-size:34px;line-height:1.05;margin:0 0 6px;font-weight:700;letter-spacing:-.01em}
+#start p{margin:0 0 20px;color:var(--dim)}
+.btns{display:grid;gap:10px}
+button,select{font:inherit;color:var(--ink);background:#111;border:1px solid #333;border-radius:6px;min-height:44px;padding:0 16px;cursor:pointer;text-align:left}
+button:hover{border-color:#777}button:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button.primary{border-color:var(--acc)}
+#start small{display:block;margin-top:18px;color:var(--dim);font-size:13px}
+#msg{margin-top:14px;color:var(--acc);font-size:13px;min-height:1em}
+#hud{position:fixed;right:12px;top:12px;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;transition:opacity .4s;max-width:70vw}
+#hud button,#hud select{min-height:36px;padding:0 10px;font-size:13px;background:rgba(0,0,0,.6)}
+#hud.idle{opacity:0}
+.hidden{display:none!important}
+@media (prefers-reduced-motion:reduce){#hud{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="gfx"></canvas>
+<canvas id="dbg"></canvas>
+
+<div id="start">
+  <div class="box">
+    <h1>QZB Visual Engine</h1>
+    <p>Phase 0 · Analyse, Beat-Grid, Feedback-Layer</p>
+    <div class="btns">
+      <button id="bLive" class="primary">Live-Input (Interface / Mikrofon)</button>
+      <button id="bFile">Audio-Datei laden</button>
+      <button id="bTest">Testsignal · 174 BPM · 32 Takte</button>
+    </div>
+    <div id="msg"></div>
+    <small>D Overlay · T Tap · R Downbeat setzen · [ ] Phase ±10 ms · F Vollbild · Esc Quelle wechseln</small>
+  </div>
+</div>
+
+<div id="hud" class="hidden">
+  <select id="dev" class="hidden" aria-label="Eingang"></select>
+  <button id="hDbg">Overlay</button>
+  <button id="hTap">Tap</button>
+  <button id="hDown">Downbeat</button>
+  <button id="hFull">Vollbild</button>
+  <button id="hSrc">Quelle</button>
+</div>
+<input type="file" id="file" accept="audio/*" hidden>
+
+<!-- ============================================================
+     CONFIG – alles, was live getweakt wird, steht hier.
+     ============================================================ -->
+<script id="cfg">
+const BAND_NAMES = ['sub', 'kickBody', 'kickClick', 'snareBody', 'snareCrack', 'mids', 'hats'];
+
+const CONFIG = {
+  bpmMin: 168, bpmMax: 180,               // DnB-Fenster (Halftime wird über das Raster erkannt)
+
+  // Filterbank: HP(lo) → LP(hi), je 12 dB/oct. Envelope auf Leistung.
+  bands: {
+    sub:        { lo: 30,   hi: 60,    attMs: 8,   relMs: 120 },
+    kickBody:   { lo: 50,   hi: 100,   attMs: 2,   relMs: 60  },
+    kickClick:  { lo: 2000, hi: 5000,  attMs: 0.5, relMs: 25  },
+    snareBody:  { lo: 180,  hi: 250,   attMs: 1,   relMs: 50  },
+    snareCrack: { lo: 3000, hi: 8000,  attMs: 0.5, relMs: 40  },
+    mids:       { lo: 100,  hi: 800,   attMs: 5,   relMs: 60  },
+    hats:       { lo: 8000, hi: 16000, attMs: 0.5, relMs: 20  },
+  },
+  blockSize: 128,          // Analyse-Hop (= Render-Quantum)
+  batchBlocks: 4,          // Blöcke pro Message Worklet → Main (4 × 128 = 10.7 ms @48k)
+
+  onset: {
+    diffBlocks: 3,         // dB-Differenz über n Blöcke
+    histSec: 0.75,         // Fenster für adaptive Schwelle
+    k: 2.5,                // Median + k·MAD
+    floorDb: 3.0,          // Mindest-Anstieg in dB
+    refractoryMs: { drum: 75, hat: 45 },
+    gate: 0.01,            // Band-Leistung relativ zum Running-Max
+    hatSuppressMs: 25,     // Hat-Onset verwerfen, wenn so nah an Drum-Onset
+    timeOffsetMs: -4,      // Detektionslatenz der Filterbank kompensieren (gemessen am Testsignal)
+    classifyBlocks: 6,          // Merkmale über n Blöcke nach dem Peak sammeln (4 × 2.7 ms)
+  },
+  tempo: { windowSec: 6, updateSec: 0.5, minStrength: 0.12, lockStrength: 0.2, jumpConfirm: 3 },
+  phase: { pllGain: 0.12, freqGain: 0.01, window: 0.15, combSec: 4, combResetBeats: 0.12, minDrums: 8 },
+  // Merkmale aus dem Leistungs-Zuwachs ΔP je Band (Fenster 16 ms nach Onset), als Band-Verhältnisse in dB:
+  //   f0 = kickBody/snareBody, f1 = snareBody/snareCrack, f2 = snareCrack/hats, f3 = Pegel relativ zum Running-Max
+  // Kick-Score z = wBC·f1 + wKS·f0 − bias (> 0 → Kick). Kicks haben viel Body und wenig Crack.
+  // Einschätzung: auf das Testsignal kalibriert – in Phase 1 an echten Tracks nachjustieren.
+  classify: { wBC: 1.0, wKS: 0.3, bias: 8, priorDb: 3, minRelDb: -19, hatMaxCrackHat: -8 },
+  structure: {
+    breakdownSubRatio: 0.2,   // Sub < x · Referenz → Breakdown-Kandidat
+    breakdownHoldBars: 1,
+    dropSubRatio: 0.35,
+    buildDensity: 6,          // Hat/Snare-Onsets pro Takt
+    phraseBars: 32,
+  },
+
+  latencyOffsetMs: 0,      // + = Bild später
+  maxDpr: 1.5,             // Render-Auflösung begrenzen (Performance)
+
+  visual: {
+    accent: [1.0, 0.18, 0.12],
+    decay:    { INIT: 0.93,  DROP: 0.90,  BREAKDOWN: 0.975, BUILD: 0.94 },
+    baseZoom: { INIT: 0.002, DROP: 0.004, BREAKDOWN: -0.002, BUILD: 0.005 },
+    buildZoomAdd: 0.012,     // zusätzlicher Zoom über den Build
+    kickImpulse: 1.0, springHz: 3.2, springDamp: 0.35, kickZoom: 0.022,
+    rotBase: 0.0015, rotBuild: 0.009,
+    flowBase: 0.0006, flowMids: 0.006, flowScale: 1.6,
+    subWarp: 0.004,
+    ringBase: 0.2, ringKick: 0.13,
+    snareSlit: 1.3, snareInvert: 0.85, breakChroma: 0.5,
+    chromaBase: 0.004, chromaMids: 0.02,
+    exposure: 1.6, grain: 0.05, vignette: 1.1,
+    hatSparks: 1.0, dropFlash: 1.0, blackLift: 0.004,
+    strobe: true,            // Invert-Flashes (nur Backbeat-Snares im Drop, ≤ 1.5 Hz)
+  },
+};
+
+function processorOptions(cfg) {
+  return { bands: BAND_NAMES.map(n => cfg.bands[n]), batchBlocks: cfg.batchBlocks, blockSize: cfg.blockSize };
+}
+</script>
+
+<!-- ============================================================
+     DSP-Kern: läuft im AudioWorklet (Quelltext via toString)
+     oder als Fallback im Main-Thread (ScriptProcessor).
+     ============================================================ -->
+<script id="dsp">
+class QZBCore {
+  constructor(o, sr) {
+    this.nb = o.bands.length; this.batch = o.batchBlocks; this.stride = this.nb + 2;
+    this.coef = []; this.st = new Float64Array(this.nb * 8);
+    this.env = new Float64Array(this.nb); this.aA = new Float64Array(this.nb); this.aR = new Float64Array(this.nb);
+    o.bands.forEach((b, i) => {
+      this.coef.push(QZBCore.biquad('hp', b.lo, sr), QZBCore.biquad('lp', Math.min(b.hi, sr * 0.45), sr));
+      this.aA[i] = 1 - Math.exp(-1 / (b.attMs * 1e-3 * sr));
+      this.aR[i] = 1 - Math.exp(-1 / (b.relMs * 1e-3 * sr));
+    });
+    this.buf = new Float32Array(this.batch * this.stride); this.n = 0; this.batchFrame = 0;
+    this.mono = new Float32Array(128);
+    this.post = null;
+  }
+  static biquad(type, f, sr) {
+    const w = 2 * Math.PI * f / sr, c = Math.cos(w), al = Math.sin(w) / (2 * Math.SQRT1_2);
+    const a0 = 1 + al;
+    const b0 = type === 'hp' ? (1 + c) / 2 : (1 - c) / 2;
+    const b1 = type === 'hp' ? -(1 + c) : 1 - c;
+    return [b0 / a0, b1 / a0, b0 / a0, -2 * c / a0, (1 - al) / a0];
+  }
+  process(inp, frame) {
+    const ch0 = inp && inp[0];
+    const N = ch0 ? ch0.length : 128;
+    if (this.n === 0) this.batchFrame = frame;
+    const off = this.n * this.stride, nb = this.nb;
+    if (!ch0) {
+      for (let b = 0; b < nb; b++) { this.env[b] *= 0.9; this.buf[off + b] = this.env[b]; }
+      this.buf[off + nb] = 0; this.buf[off + nb + 1] = 0;
+    } else {
+      const L = ch0, R = inp[1] || ch0;
+      if (this.mono.length !== N) this.mono = new Float32Array(N);
+      const m = this.mono; let sm = 0, ss = 0;
+      for (let i = 0; i < N; i++) { const a = 0.5 * (L[i] + R[i]), s = 0.5 * (L[i] - R[i]); m[i] = a; sm += a * a; ss += s * s; }
+      for (let b = 0; b < nb; b++) {
+        const h = this.coef[2 * b], l = this.coef[2 * b + 1], k = b * 8, st = this.st;
+        let hx1 = st[k], hx2 = st[k + 1], hy1 = st[k + 2], hy2 = st[k + 3], lx1 = st[k + 4], lx2 = st[k + 5], ly1 = st[k + 6], ly2 = st[k + 7];
+        let env = this.env[b]; const aA = this.aA[b], aR = this.aR[b];
+        for (let i = 0; i < N; i++) {
+          const x = m[i];
+          const y = h[0] * x + h[1] * hx1 + h[2] * hx2 - h[3] * hy1 - h[4] * hy2; hx2 = hx1; hx1 = x; hy2 = hy1; hy1 = y;
+          const z = l[0] * y + l[1] * lx1 + l[2] * lx2 - l[3] * ly1 - l[4] * ly2; lx2 = lx1; lx1 = y; ly2 = ly1; ly1 = z;
+          const p = z * z;
+          env += (p > env ? aA : aR) * (p - env);
+        }
+        st[k] = hx1; st[k + 1] = hx2; st[k + 2] = hy1; st[k + 3] = hy2; st[k + 4] = lx1; st[k + 5] = lx2; st[k + 6] = ly1; st[k + 7] = ly2;
+        this.env[b] = env + 1e-20;
+        this.buf[off + b] = env;
+      }
+      this.buf[off + nb] = sm / N;
+      this.buf[off + nb + 1] = ss / (sm + ss + 1e-12);
+    }
+    if (++this.n === this.batch) {
+      if (this.post) this.post({ frame: this.batchFrame, data: this.buf }, [this.buf.buffer]);
+      this.buf = new Float32Array(this.batch * this.stride); this.n = 0;
+    }
+  }
+}
+function workletSource() {
+  return QZBCore.toString() + `
+class QZBProcessor extends AudioWorkletProcessor {
+  constructor(o) { super(); this.core = new QZBCore(o.processorOptions, sampleRate); this.core.post = (m, t) => this.port.postMessage(m, t); }
+  process(inputs) { this.core.process(inputs[0], currentFrame); return true; }
+}
+registerProcessor('qzb-analysis', QZBProcessor);`;
+}
+</script>
+
+<!-- ============================================================
+     ANALYSE (Main-Thread, DOM-frei → auch in Node testbar)
+     Onsets, Klassifikation, Tempo, Phase, Downbeat, Struktur.
+     Ausgabe: Feature-Bus (continuous / events / clock).
+     ============================================================ -->
+<script id="analysis">
+class Analyzer {
+  constructor(sr, cfg = CONFIG) {
+    this.sr = sr; this.cfg = cfg;
+    this.rate = sr / cfg.blockSize; this.dt = 1 / this.rate;
+    this.nb = BAND_NAMES.length; this.stride = this.nb + 2;
+    this.I = Object.fromEntries(BAND_NAMES.map((n, i) => [n, i]));
+    const D = cfg.onset.diffBlocks;
+    this.dbHN = Math.max(D + 1, 10);   // dB-Verlauf: Differenz (D Blöcke) + Vor-Onset-Minimum
+    this.dbH = BAND_NAMES.map(() => new Float32Array(this.dbHN).fill(-120)); this.dbPos = 0;
+    this.runMax = new Float64Array(this.nb).fill(1e-10); this.rmsMax = 1e-10;
+    this.maxDecay = Math.pow(0.5, this.dt / 10);
+    this.level = new Float32Array(this.nb); this.d = new Float32Array(this.nb);
+    this.det = { drum: this._mkDet(cfg.onset.refractoryMs.drum), hat: this._mkDet(cfg.onset.refractoryMs.hat) };
+    this.pending = null; this.hatQ = [];
+    // Tempo
+    const N = Math.ceil(cfg.tempo.windowSec * this.rate);
+    this.osf = new Float32Array(N); this.osfDrum = new Float32Array(N); this.osfPos = 0; this.osfCount = 0;
+    this.t = 0; this.nextTempo = cfg.tempo.updateSec;
+    this.bpm = 174; this.P = 60 / 174; this.t0 = 0; this.beat0 = 0;
+    this.locked = false; this.conf = 0; this.strength = 0; this.cand = 0; this.candN = 0; this.combMiss = 0;
+    this.holdUntil = -1;
+    this.taps = [];
+    // Downbeat
+    this.kSlot = new Float64Array(4); this.sSlot = new Float64Array(4);
+    this.down = 0; this.halftime = false; this.downCand = -1; this.downCandHT = false; this.downCandN = 0; this.downHoldUntil = -1;
+    this.lastBar = null;
+    // Struktur
+    this.state = 'INIT'; this.stateT = 0; this.subFast = 0; this.subRef = 1e-10; this.lowSince = -1;
+    this.refDecay = Math.pow(0.5, this.dt / 45);
+    this.anchorBar = 0; this.lastKickT = -1e9;
+    this.eLong = 0; this.eRef = 1e-10;
+    // Wobble
+    this.wob = new Float32Array(Math.round(1.5 * this.rate / 4)); this.wobPos = 0; this.wobN = 0; this.wobCnt = 0;
+    this.wobbleRate = 0; this.wobbleConf = 0; this.nextWob = 0.25;
+    // Verlauf für verzögertes Auslesen
+    this.histN = Math.ceil(this.rate * 1.5); this.hist = new Float32Array(this.histN * 10); this.histT = new Float64Array(this.histN); this.histPos = 0;
+    this.recent = [];   // {t,type}
+    this.events = [];   // Ausgabe-Queue
+  }
+
+  // ---- Eingang ----
+  push(frame, data) {
+    const n = data.length / this.stride;
+    for (let j = 0; j < n; j++) this._block(data.subarray(j * this.stride, (j + 1) * this.stride), (frame + j * this.cfg.blockSize) / this.sr);
+  }
+
+  _mkDet(refMs) {
+    const n = Math.ceil(this.cfg.onset.histSec * this.rate);
+    return { hist: new Float32Array(n), tmp: new Float32Array(n), pos: 0, full: false, prev: 0, prev2: 0, thr: 1e9, last: -1e9, ref: refMs / 1000, cnt: 0 };
+  }
+  _detect(det, v, t) {
+    det.hist[det.pos] = v; det.pos = (det.pos + 1) % det.hist.length; if (det.pos === 0) det.full = true;
+    if ((++det.cnt & 7) === 0) {
+      const n = det.full ? det.hist.length : det.pos;
+      if (n > 16) {
+        const s = det.tmp.subarray(0, n); s.set(det.hist.subarray(0, n)); s.sort();
+        const med = s[n >> 1];
+        for (let i = 0; i < n; i++) s[i] = Math.abs(s[i] - med);
+        s.sort();
+        det.thr = med + this.cfg.onset.k * 1.4826 * s[n >> 1] + this.cfg.onset.floorDb;
+      }
+    }
+    const p = det.prev, pp = det.prev2; det.prev2 = p; det.prev = v;
+    const tp = t - this.dt;
+    if (p > det.thr && p >= v && p > pp && tp - det.last > det.ref) { det.last = tp; return p; }
+    return 0;
+  }
+
+  _block(v, t) {
+    const cfg = this.cfg, nb = this.nb, I = this.I, D = cfg.onset.diffBlocks, d = this.d;
+    this.t = t;
+    const HN = this.dbHN, old = (this.dbPos - D + HN) % HN;
+    const dbNow = this.db || (this.db = new Float32Array(nb));
+    for (let b = 0; b < nb; b++) {
+      const e = v[b], db = 10 * Math.log10(e + 1e-12), h = this.dbH[b];
+      h[this.dbPos] = db; dbNow[b] = db;
+      d[b] = Math.max(0, db - h[old]);
+      this.runMax[b] = Math.max(e, this.runMax[b] * this.maxDecay);
+      this.level[b] = Math.min(1, Math.sqrt(e / this.runMax[b]));
+    }
+    this.dbPos = (this.dbPos + 1) % HN;
+    const rms = v[nb]; this.rmsMax = Math.max(rms, this.rmsMax * this.maxDecay);
+    this.rmsLevel = Math.min(1, Math.sqrt(rms / this.rmsMax));
+    this.width = v[nb + 1];
+
+    // Verlauf
+    const hp = this.histPos, H = this.hist, o = hp * 10;
+    for (let b = 0; b < nb; b++) H[o + b] = this.level[b];
+    H[o + 7] = this.rmsLevel; H[o + 8] = this.width; H[o + 9] = 0;
+    this.histT[hp] = t; this.histPos = (hp + 1) % this.histN;
+
+    // Onset-Funktionen
+    const odfDrum = d[I.kickBody] + d[I.snareBody] + d[I.snareCrack];
+    const odfHat = d[I.hats];
+    const N = this.osf.length;
+    this.osf[this.osfPos] = odfDrum + 0.5 * odfHat; this.osfDrum[this.osfPos] = odfDrum;
+    this.osfPos = (this.osfPos + 1) % N; this.osfCount++;
+
+    // Klassifikation läuft ein paar Blöcke nach dem Peak (Merkmals-Maxima sammeln)
+    if (this.pending) {
+      const p = this.pending;
+      for (let b = 0; b < nb; b++) p.mx[b] = Math.max(p.mx[b], dbNow[b]);
+      if (--p.n <= 0) { this.pending = null; this._classify(p); }
+    }
+    const g = cfg.onset.gate, lv = this.level;
+    const pk = this._detect(this.det.drum, odfDrum, t);
+    if (pk && Math.max(lv[I.kickBody], lv[I.snareBody], lv[I.snareCrack]) ** 2 > g) {
+      if (this.pending) this._classify(this.pending);
+      // Pegel vor dem Onset = Minimum im dB-Ring (~27 ms)
+      const pre = new Float32Array(nb), mx = new Float32Array(nb);
+      for (let b = 0; b < nb; b++) { let m = 1e9; for (const x of this.dbH[b]) m = Math.min(m, x); pre[b] = m; mx[b] = dbNow[b]; }
+      this.pending = { t: t - this.dt + cfg.onset.timeOffsetMs / 1000, s: pk, pre, mx, n: cfg.onset.classifyBlocks };
+    }
+    const ph = this._detect(this.det.hat, odfHat, t);
+    if (ph && lv[I.hats] ** 2 > g) this.hatQ.push({ t: t - this.dt + cfg.onset.timeOffsetMs / 1000, s: ph, off: false });
+    // Hats erst nach Klassifikations-Fenster freigeben: fällt ein Kick/Snare zusammen, ist es kein Hat
+    const hold = cfg.onset.hatSuppressMs / 1000 + (cfg.onset.classifyBlocks + 2) * this.dt;
+    while (this.hatQ.length && t - this.hatQ[0].t > hold) {
+      const h = this.hatQ.shift();
+      if (!h.off) { this._emit('hat', h.t, h.s); this.recent.push({ t: h.t, type: 'hat' }); }
+    }
+    // Wobble (Mids-Hüllkurve, dezimiert ×4)
+    // Mids-Hüllkurve dezimiert ×4 (≈ 94 Hz) für die Wobble-Analyse
+    if ((++this.wobCnt & 3) === 0) { this.wob[this.wobPos] = lv[I.mids]; this.wobPos = (this.wobPos + 1) % this.wob.length; this.wobN++; this.wobT = t; }
+    if (t >= this.nextWob) { this.nextWob = t + 0.25; this._wobble(); }
+
+    if (t >= this.nextTempo) { this.nextTempo = t + cfg.tempo.updateSec; this._tempo(); }
+    this._structure(v, t);
+    this._barTick(t);
+    if (this.recent.length > 256) { const lim = t - 8 * this.P; this.recent = this.recent.filter(e => e.t > lim); }
+  }
+
+  _emit(type, t, s = 1, extra) { const e = { type, t, s }; if (extra) Object.assign(e, extra); this.events.push(e); }
+
+  // ---- Kick/Snare-Klassifikation mit DnB-Raster-Prior ----
+  _classify(p) {
+    const cfg = this.cfg, C = cfg.classify, I = this.I;
+    // Leistungs-Zuwachs pro Band (linear), dann Band-Verhältnisse in dB → unabhängig vom Grundpegel
+    const dP = b => Math.max(1e-14, Math.pow(10, p.mx[b] / 10) - Math.pow(10, p.pre[b] / 10));
+    const dB = x => 10 * Math.log10(x);
+    const kB = dP(I.kickBody), sB = dP(I.snareBody), sC = dP(I.snareCrack), hH = dP(I.hats);
+    const rel = dB(kB + sB + sC) - dB(this.runMax[I.kickBody] + this.runMax[I.snareBody] + this.runMax[I.snareCrack]);
+    const cl = x => Math.max(-30, Math.min(30, x));
+    const f = [cl(dB(kB) - dB(sB)), cl(dB(sB) - dB(sC)), cl(dB(sC) - dB(hH)), rel];   // Kick/Snare-Body, Body/Crack, Crack/Hat, Pegel
+    const sup = cfg.onset.hatSuppressMs / 1000;
+    const near = () => this.hatQ.filter(h => Math.abs(h.t - p.t) < sup);
+    if (rel < C.minRelDb) return;                                   // zu leise → kein Drum-Hit (ein evtl. Hat bleibt in der Queue)
+    if (f[2] < C.hatMaxCrackHat && f[1] < C.bias) {                  // Energie über 8 kHz dominiert → Hat
+      const n = near(); if (!n.length) this.hatQ.push({ t: p.t, s: p.s, off: false }); return;
+    }
+    near().forEach(h => h.off = true);
+    let z = C.wBC * f[1] + C.wKS * f[0] - C.bias;
+    let main = false, err = 1, slot = -1;
+    if (this.locked) {
+      const pos = this.beatPos(p.t), rb = Math.round(pos); err = pos - rb;
+      slot = (((rb - this.down) % 4) + 4) % 4;
+      const pr = C.priorDb * Math.min(1, this.conf);
+      const back = this.halftime ? slot === 2 : (slot === 1 || slot === 3);
+      if (Math.abs(err) < 0.12) { if (back) z -= pr; if (slot === 0) z += pr; }
+      else {
+        const pos4 = (((pos - this.down) % 4) + 4) % 4;
+        if (Math.abs(pos4 - 2.5) < 0.12) z += 0.6 * pr;
+      }
+      main = Math.abs(err) < 0.12 && back;
+    }
+    const type = z > 0 ? 'kick' : 'snare';
+    const ev = type === 'snare' && this.locked && !main ? 'breakSnare' : type;
+    this._emit(ev, p.t, p.s, { f, z });
+    this.recent.push({ t: p.t, type: ev });
+    if (type === 'kick') this.lastKickT = p.t;
+    if (this.locked && Math.abs(err) < this.cfg.phase.window) {
+      // PLL 2. Ordnung: Phase + Periode
+      const e = err * this.P;
+      this.t0 += e * cfg.phase.pllGain;
+      if (this.t >= this.holdUntil) {
+        const P = Math.min(60 / (cfg.bpmMin - 2), Math.max(60 / (cfg.bpmMax + 2), this.P + e * cfg.phase.freqGain));
+        const pos = this.beatPos(p.t); this.beat0 = pos; this.t0 = p.t; this.P = P; this.bpm = 60 / P;
+      }
+      const abs = ((Math.round(this.beatPos(p.t)) % 4) + 4) % 4;
+      for (let i = 0; i < 4; i++) { this.kSlot[i] *= 0.985; this.sSlot[i] *= 0.985; }
+      if (type === 'kick') this.kSlot[abs] += 1; else this.sSlot[abs] += 1;
+    }
+  }
+
+  // ---- Tempo (ACF, Harmonische 1/2/4 Beats) + Comb-Phase ----
+  _lin(ring, n, out) { const N = ring.length; let j = (this.osfPos - n + N) % N; for (let i = 0; i < n; i++) { out[i] = ring[j]; j = j + 1 === N ? 0 : j + 1; } return out; }
+  _tempo() {
+    const cfg = this.cfg, N = this.osf.length;
+    if (this.osfCount < N * 0.5) return;
+    const n = Math.min(this.osfCount, N);
+    const x = this._lin(this.osf, n, this._tx || (this._tx = new Float32Array(N)));
+    let mean = 0; for (let i = 0; i < n; i++) mean += x[i]; mean /= n;
+    for (let i = 0; i < n; i++) x[i] -= mean;
+    const maxLag = Math.ceil(4 * 60 / cfg.bpmMin * this.rate) + 2;
+    const minLag = Math.floor(60 / cfg.bpmMax * this.rate) - 2;
+    const acf = this._acf || (this._acf = new Float64Array(maxLag + 2));
+    let e0 = 0; for (let i = 0; i < n; i++) e0 += x[i] * x[i]; e0 /= n;
+    if (e0 < 1e-6) { this.conf *= 0.9; return; }
+    const pS = 60 / cfg.bpmMax * this.rate, pL = 60 / cfg.bpmMin * this.rate;
+    for (const h of [1, 2, 4]) {          // nur Lags um 1, 2, 4 Beats rechnen
+      for (let L = Math.max(1, Math.floor(h * pS) - 2); L <= Math.ceil(h * pL) + 2 && L < n; L++) {
+        let s = 0; for (let i = L; i < n; i++) s += x[i] * x[i - L];
+        acf[L] = s / (n - L) / e0;
+      }
+    }
+    const at = l => { const i = Math.floor(l), f = l - i; return acf[i] * (1 - f) + acf[i + 1] * f; };
+    let best = -1, bestB = this.bpm;
+    for (let b = cfg.bpmMin; b <= cfg.bpmMax + 1e-9; b += 0.02) {
+      const P = 60 / b * this.rate;
+      const sc = (at(P) + at(2 * P) + 1.5 * at(4 * P)) / 3.5;
+      if (sc > best) { best = sc; bestB = b; }
+    }
+    this.strength = best;
+    if (best < cfg.tempo.minStrength) { this.conf *= 0.85; return; }
+    this.conf = Math.min(1, best / 0.25);
+    const held = this.t < this.holdUntil;
+    // Ohne genug Drums (Breakdown) läuft die Clock frei weiter
+    let drums = 0; for (const e of this.recent) if (e.t > this.t - cfg.phase.combSec && e.type !== 'hat') drums++;
+    if (drums < cfg.phase.minDrums) return;
+    if (!this.locked) { if (best < cfg.tempo.lockStrength) return; this._setBpm(bestB); }
+    else if (Math.abs(bestB - this.bpm) < 1) { this.candN = 0; }   // Feinkorrektur macht der PLL
+    else if (!held) {
+      if (Math.abs(bestB - this.cand) < 0.5) this.candN++; else { this.cand = bestB; this.candN = 1; }
+      if (this.candN >= cfg.tempo.jumpConfirm) { this._setBpm(bestB); this.candN = 0; }
+    }
+    this._combPhase();
+  }
+  _setBpm(b) {
+    const pos = this.beatPos(this.t);
+    this.bpm = b; this.P = 60 / b; this.t0 = this.t; this.beat0 = pos;
+  }
+  _combPhase() {
+    const cfg = this.cfg, Pb = this.P * this.rate;
+    const m = Math.min(Math.round(cfg.phase.combSec * this.rate), this.osfCount, this.osfDrum.length);
+    const y = this._lin(this.osfDrum, m, this._cy || (this._cy = new Float32Array(this.osfDrum.length)));
+    const v = i => (i < 1 || i >= m - 1) ? 0 : Math.max(y[i - 1], y[i], y[i + 1]);
+    let best = -1, bestOff = 0;
+    for (let off = 0; off < Pb; off += 0.5) {
+      let s = 0; for (let p = m - 1 - off; p >= 1; p -= Pb) s += v(Math.round(p));
+      if (s > best) { best = s; bestOff = off; }
+    }
+    const tB = this.t - bestOff * this.dt;
+    if (!this.locked) {
+      this.t0 = tB; this.beat0 = Math.round(this.beatPos(tB)); this.locked = true; return;
+    }
+    const pos = this.beatPos(tB), e = pos - Math.round(pos);
+    if (Math.abs(e) > cfg.phase.combResetBeats && this.t >= this.holdUntil) {
+      if (++this.combMiss >= 2) { this.beat0 = Math.round(pos); this.t0 = tB; this.combMiss = 0; }
+    } else this.combMiss = 0;
+  }
+
+  // ---- Clock ----
+  beatPos(t) { return this.beat0 + (t - this.t0) / this.P; }
+  timeOfBeat(b) { return this.t0 + (b - this.beat0) * this.P; }
+  barPos(t) { return (this.beatPos(t) - this.down) / 4; }
+
+  _barTick(t) {
+    const bar = Math.floor(this.barPos(t));
+    if (this.lastBar === null) { this.lastBar = bar; return; }
+    if (bar === this.lastBar) return;
+    this.lastBar = bar;
+    this._downbeat(t);
+    const rel = Math.floor(this.barPos(t)) - this.anchorBar;
+    if (this.locked && rel % 8 === 0) this._emit('phraseStart', t, 1, { len: rel % 32 === 0 ? 32 : rel % 16 === 0 ? 16 : 8 });
+  }
+  _downbeat(t) {
+    if (!this.locked || t < this.downHoldUntil) return;
+    const K = this.kSlot, S = this.sSlot, tot = K.reduce((a, b) => a + b, 0) + S.reduce((a, b) => a + b, 0);
+    if (tot < 6) return;
+    let best = -1e9, bd = 0, bh = false, second = -1e9;
+    for (let d = 0; d < 4; d++) {
+      const n = K[d] + S[(d + 1) % 4] + S[(d + 3) % 4] - S[d] - 0.5 * S[(d + 2) % 4];
+      const h = K[d] + 2 * S[(d + 2) % 4] - S[(d + 1) % 4] - S[(d + 3) % 4] - S[d];
+      for (const [sc, ht] of [[n, false], [h, true]]) {
+        if (sc > best) { second = best; best = sc; bd = d; bh = ht; } else if (sc > second) second = sc;
+      }
+    }
+    if (bd === this.down && bh === this.halftime) { this.downCandN = 0; return; }
+    if (best < 1.2 * Math.max(second, 0.5)) return;
+    if (bd === this.downCand && bh === this.downCandHT) this.downCandN++; else { this.downCand = bd; this.downCandHT = bh; this.downCandN = 1; }
+    if (this.downCandN >= 2) {
+      const barBefore = Math.floor(this.barPos(t));
+      this.down = bd; this.halftime = bh; this.downCandN = 0;
+      this.anchorBar += Math.floor(this.barPos(t)) - barBefore;
+      this.lastBar = Math.floor(this.barPos(t));
+    }
+  }
+
+  // ---- Struktur: Breakdown / Build / Drop ----
+  _structure(v, t) {
+    const cfg = this.cfg.structure, sub = v[this.I.sub];
+    this.subFast += (1 - Math.exp(-this.dt / 0.15)) * (sub - this.subFast);
+    this.subRef = Math.max(this.subFast, this.subRef * this.refDecay);
+    this.eLong += (1 - Math.exp(-this.dt / (this.P * 16))) * (v[this.nb] - this.eLong);
+    this.eRef = Math.max(this.eLong, this.eRef * this.refDecay);
+    if ((this._sc = (this._sc || 0) + 1) % 8) return;   // alle ~21 ms reicht
+    const barLen = 4 * this.P;
+    const cnt = (types, span) => { let c = 0; for (const e of this.recent) if (e.t > t - span && types.includes(e.type)) c++; return c; };
+    const subLow = this.subFast < cfg.breakdownSubRatio * this.subRef;
+    if (subLow) { if (this.lowSince < 0) this.lowSince = t; } else this.lowSince = -1;
+    const dropCond = this.subFast > cfg.dropSubRatio * this.subRef && t - this.lastKickT < 0.15;
+    const enter = (s, evType, et) => { this.state = s; this.stateT = et; if (evType) this._emit(evType, et, 1); };
+    switch (this.state) {
+      case 'INIT':
+        if (t > 2 && dropCond && cnt(['kick'], 2 * barLen) >= 2) enter('DROP', null, t);
+        else if (t > 4 && subLow && t - this.lowSince > barLen) enter('BREAKDOWN', 'breakdownStart', this.lowSince);
+        break;
+      case 'DROP':
+        if (subLow && t - this.lowSince > cfg.breakdownHoldBars * barLen && cnt(['kick'], barLen) <= 1) enter('BREAKDOWN', 'breakdownStart', this.lowSince);
+        break;
+      case 'BREAKDOWN':
+        if (dropCond && t - this.stateT > barLen) this._drop(t);
+        else if (cnt(['hat', 'snare', 'breakSnare'], barLen) >= cfg.buildDensity) enter('BUILD', 'buildStart', t);
+        break;
+      case 'BUILD':
+        if (dropCond) this._drop(t);
+        break;
+    }
+  }
+  _drop(t) {
+    const kt = this.lastKickT;
+    this.state = 'DROP'; this.stateT = kt;
+    if (this.locked) {
+      const bp = this.barPos(kt);
+      this.anchorBar = Math.round(bp);
+      // Wenn der Drop klar auf einer 1 liegt, Downbeat dorthin ziehen
+      const beatAtKick = Math.round(this.beatPos(kt));
+      const want = ((beatAtKick % 4) + 4) % 4;
+      if (Math.abs(this.beatPos(kt) - beatAtKick) < 0.15 && want !== this.down) {
+        this.down = want; this.anchorBar = Math.round(this.barPos(kt)); this.lastBar = Math.floor(this.barPos(t));
+      }
+    }
+    this._emit('drop', kt, 1);
+  }
+
+  // ---- Reese-Wobble: tempo-synchrone Modulation der Mids (Drum-Treffer herausinterpoliert) ----
+  _wobble() {
+    const W = this.wob, n = W.length; if (this.wobN < n) return;
+    const r = this.rate / 4, x = this._wx || (this._wx = new Float32Array(n)), m = this._wm || (this._wm = new Uint8Array(n));
+    for (let i = 0; i < n; i++) { x[i] = W[(this.wobPos + i) % n]; m[i] = 0; }
+    const tAt = i => this.wobT - (n - 1 - i) / r;
+    for (const e of this.recent) {
+      if (e.type === 'hat' || e.t < tAt(0) - 0.1) continue;
+      const a = Math.max(0, Math.floor((e.t - 0.005 - tAt(0)) * r)), b = Math.min(n - 1, Math.ceil((e.t + 0.07 - tAt(0)) * r));
+      for (let i = a; i <= b; i++) m[i] = 1;
+    }
+    let free = 0; for (let i = 0; i < n; i++) free += 1 - m[i];
+    if (free < n * 0.3) { this.wobbleConf *= 0.8; return; }
+    // maskierte Lücken linear überbrücken
+    for (let i = 0; i < n; i++) if (m[i]) {
+      let j = i; while (j < n && m[j]) j++;
+      const a = i > 0 ? x[i - 1] : (j < n ? x[j] : 0), b = j < n ? x[j] : a;
+      for (let k = i; k < j; k++) x[k] = a + (b - a) * (k - i + 1) / (j - i + 1);
+      i = j;
+    }
+    // Hochpass: gleitenden Mittelwert über einen Beat abziehen (Schwebungen, Notenwechsel, Pegeldrift raus)
+    const beatHz = this.bpm / 60, Wn = Math.max(3, Math.round(r / beatHz)), y = this._wy || (this._wy = new Float32Array(n));
+    let acc = 0; const half = Wn >> 1;
+    for (let i = 0; i < Math.min(n, half); i++) acc += x[i];
+    for (let i = 0; i < n; i++) {
+      const a = i + half, b = i - half - 1; if (a < n) acc += x[a]; if (b >= 0) acc -= x[b];
+      const cnt = Math.min(n - 1, a) - Math.max(0, b + 1) + 1; y[i] = x[i] - acc / cnt;
+    }
+    x.set(y);
+    let e0 = 0; for (let i = 0; i < n; i++) e0 += x[i] * x[i];
+    if (e0 / n < 1e-6) { this.wobbleConf *= 0.8; return; }
+    const ac = L => { const i0 = Math.floor(L), f = L - i0; let s = 0; for (let i = i0 + 1; i < n; i++) s += x[i] * (x[i - i0] * (1 - f) + x[i - i0 - 1] * f); return s / e0 * n / (n - i0 - 1); };
+    let best = 0, bestDiv = 0;
+    for (const div of [1.5, 2, 3, 4]) {             // 1/8T, 1/8, 1/16T, 1/16 (1/4 = Beat-Rate, nicht von Drums trennbar)
+      const hz = beatHz * div, L = r / hz; if (L < 2) continue;
+      const sc = ac(L) - 0.5 * ac(L / 2);              // Halb-Lag abziehen → Grundperiode statt Oberton
+      if (sc > best) { best = sc; bestDiv = div; }
+    }
+    if (best > 0.2) { this.wobbleRate = beatHz * bestDiv; this.wobbleDiv = bestDiv; this.wobbleConf = best; } else this.wobbleConf *= 0.8;
+  }
+
+  // ---- Manuelle Eingriffe ----
+  tap(t) {
+    this.taps = this.taps.filter(x => t - x < 3); this.taps.push(t);
+    if (this.taps.length < 4) return;
+    const n = this.taps.length, xs = this.taps.map((_, i) => i);
+    const mx = (n - 1) / 2, my = this.taps.reduce((a, b) => a + b, 0) / n;
+    let sxy = 0, sxx = 0; xs.forEach((x, i) => { sxy += (x - mx) * (this.taps[i] - my); sxx += (x - mx) ** 2; });
+    let P = sxy / sxx; let b = 60 / P; if (b < this.cfg.bpmMin * 0.75) b *= 2;
+    if (b < this.cfg.bpmMin - 10 || b > this.cfg.bpmMax + 10) return;
+    this.bpm = b; this.P = 60 / b; this.t0 = t; this.beat0 = Math.round(this.beatPos(t)); this.locked = true; this.holdUntil = t + 20;
+  }
+  setDownbeat(t) {
+    const r = Math.round(this.beatPos(t)); this.down = ((r % 4) + 4) % 4;
+    this.anchorBar = Math.round(this.barPos(t)); this.lastBar = Math.floor(this.barPos(t)); this.downHoldUntil = t + 30;
+  }
+  nudge(ms) { this.t0 += ms / 1000; }
+
+  // ---- Feature-Bus ----
+  getBus(t, out = {}) {
+    let k = this.histPos - 1 - Math.round((this.t - t) * this.rate);
+    k = Math.max(this.histPos - this.histN + 1, Math.min(this.histPos - 1, k));
+    const o = (((k % this.histN) + this.histN) % this.histN) * 10, H = this.hist, I = this.I;
+    const c = out.continuous || (out.continuous = {});
+    c.sub = H[o + I.sub]; c.kick = H[o + I.kickBody]; c.snare = Math.max(H[o + I.snareBody], H[o + I.snareCrack]);
+    c.mids = H[o + I.mids]; c.hats = H[o + I.hats]; c.rms = H[o + 7]; c.width = H[o + 8];
+    c.wobbleRate = this.wobbleConf > 0.2 ? this.wobbleRate : 0; c.wobbleConf = this.wobbleConf; c.energyLong = Math.sqrt(this.eLong / this.eRef);
+    c.bands = c.bands || new Float32Array(this.nb); for (let b = 0; b < this.nb; b++) c.bands[b] = H[o + b];
+    const bp = this.beatPos(t), barp = (bp - this.down) / 4, barIdx = Math.floor(barp);
+    const rel = barIdx - this.anchorBar, PB = this.cfg.structure.phraseBars;
+    const phraseBar = ((rel % PB) + PB) % PB;
+    out.clock = {
+      bpm: this.bpm, conf: this.conf, locked: this.locked, halftime: this.halftime,
+      beatPos: bp, beatPhase: bp - Math.floor(bp), beatIndex: Math.floor(bp),
+      beatInBar: (((Math.floor(bp) - this.down) % 4) + 4) % 4,
+      barIndex: barIdx, barPhase: barp - barIdx, phraseBar, phrasePhase: (phraseBar + barp - barIdx) / PB,
+    };
+    out.state = this.state; out.stateT = this.stateT; out.t = t;
+    return out;
+  }
+}
+</script>
+
+<!-- ============================================================
+     TESTSIGNAL: 32 Takte DnB @174, mit Ground Truth.
+     0–15 Drop (2-Step, Ghosts, Reese, Sub, Fill in T15)
+     16–23 Breakdown (Pad)   24–31 Build (Hats, Snare-Roll, Riser)
+     ============================================================ -->
+<script id="testsignal">
+function genTestSignal(sr, opt = {}) {
+  const bpm = opt.bpm || 174, bars = 32, beat = 60 / bpm, barLen = beat * 4, s16 = beat / 4;
+  const len = Math.round(bars * barLen * sr);
+  const L = new Float32Array(len), R = new Float32Array(len);
+  const truth = { bpm, beat, bar: barLen, length: len / sr, events: [],
+    sections: [{ bar: 0, type: 'DROP' }, { bar: 16, type: 'BREAKDOWN' }, { bar: 24, type: 'BUILD' }] };
+  let seed = 22222;
+  const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+  const put = (i, l, r) => { i %= len; L[i] += l; R[i] += r; };
+  const T = (b, step) => (b * 16 + step) * s16;
+  const TAU = 2 * Math.PI;
+
+  function kick(t, g = 1) {
+    const i0 = Math.round(t * sr), n = Math.round(0.3 * sr); let ph = 0;
+    for (let i = 0; i < n; i++) {
+      const tt = i / sr; ph += TAU * (46 + 150 * Math.exp(-tt / 0.025)) / sr;
+      let v = Math.sin(ph) * Math.exp(-tt / 0.16) * Math.min(1, tt / 0.0015);
+      if (tt < 0.005) v += (rnd() * 2 - 1) * 0.35 * (1 - tt / 0.005);
+      v *= 0.85 * g; put(i0 + i, v, v);
+    }
+    truth.events.push({ t, type: 'kick' });
+  }
+  function snare(t, g = 1, type = 'snare') {
+    const i0 = Math.round(t * sr), n = Math.round(0.25 * sr); let ph = 0, hy = 0, hx = 0;
+    for (let i = 0; i < n; i++) {
+      const tt = i / sr; ph += TAU * (185 + 40 * Math.exp(-tt / 0.01)) / sr;
+      const body = Math.sin(ph) * Math.exp(-tt / 0.06) * 0.55;
+      const x = rnd() * 2 - 1; hy = 0.6 * (hy + x - hx); hx = x;
+      const nz = hy * Math.exp(-tt / 0.11) * 0.75;
+      const v = (body + nz) * Math.min(1, tt / 0.001) * g; put(i0 + i, v, v);
+    }
+    truth.events.push({ t, type });
+  }
+  function hat(t, g = 1, open = false) {
+    const i0 = Math.round(t * sr), n = Math.round((open ? 0.25 : 0.06) * sr); let x1 = 0, x2 = 0;
+    for (let i = 0; i < n; i++) {
+      const tt = i / sr, x = rnd() * 2 - 1, y = x - 2 * x1 + x2; x2 = x1; x1 = x;
+      const v = y * 0.22 * Math.exp(-tt / (open ? 0.09 : 0.022)) * g; put(i0 + i, v * 0.9, v * 1.1);
+    }
+    truth.events.push({ t, type: 'hat' });
+  }
+
+  // Drums Drop
+  for (let b = 0; b < (opt.noDrums ? 0 : 16); b++) {
+    kick(T(b, 0)); kick(T(b, 10));
+    snare(T(b, 4));
+    if (b === 15) { for (let s = 8; s < 16; s++) snare(T(b, s), s === 12 ? 1 : 0.45 + 0.05 * (s - 8), s === 12 ? 'snare' : 'ghost'); }
+    else { snare(T(b, 12)); if (b % 2 === 1) snare(T(b, 7), 0.35, 'ghost'); if (b % 4 === 3) snare(T(b, 14), 0.3, 'ghost'); }
+    for (const s of [2, 6, 10, 14]) hat(T(b, s), 0.8, b % 2 === 1 && s === 14);
+    for (const s of [3, 11]) hat(T(b, s), 0.35);
+  }
+  // Build
+  for (let b = 24; b < 32; b++) {
+    const prog = (b - 24) / 8;
+    const steps = b < 28 ? [0, 2, 4, 6, 8, 10, 12, 14] : [...Array(16).keys()];
+    for (const s of steps) hat(T(b, s), 0.3 + 0.5 * prog);
+    if (b >= 28) {
+      const div = b < 30 ? 4 : b < 31 ? 2 : 1;
+      for (let s = 0; s < 16; s += div) snare(T(b, s), 0.35 + 0.5 * ((b - 28) * 16 + s) / 64, s % 8 === 4 ? 'snare' : 'ghost');
+    }
+  }
+  // Reese + Sub (Takte 0–15), LFO 1/8
+  {
+    const notes = [55, 55, 43.65, 49], det = [0.994, 1.003, 1.006, 0.997], lfoHz = bpm / 60 * 2;
+    const p = [0, 0, 0, 0]; let sp = 0, l1 = 0, l2 = 0, r1 = 0, r2 = 0;
+    const end = 16 * barLen, n = Math.round(end * sr);
+    for (let i = 0; i < n; i++) {
+      const t = i / sr, f = notes[Math.floor(t / (barLen * 4)) % 4];
+      let sl = 0, srr = 0;
+      for (let k = 0; k < 4; k++) { p[k] += f * det[k] / sr; p[k] -= Math.floor(p[k]); const s = 2 * p[k] - 1; if (k < 2) sl += s; else srr += s; }
+      const lfo = 0.5 + 0.5 * Math.sin(TAU * lfoHz * t), fc = 150 + 1400 * lfo * lfo, a = 1 - Math.exp(-TAU * fc / sr);
+      l1 += a * (sl - l1); l2 += a * (l1 - l2); r1 += a * (srr - r1); r2 += a * (r1 - r2);
+      sp += f / sr; const sub = Math.sin(TAU * sp);
+      const fade = Math.min(1, t / 0.01, (end - t) / 0.01);
+      put(i, (l2 * 0.17 + sub * 0.3) * fade, (r2 * 0.17 + sub * 0.3) * fade);
+    }
+  }
+  // Pad (Takte 16–31)
+  {
+    const fr = [220, 261.63, 329.63], p = new Float64Array(6); let a1 = 0, a2 = 0, b1 = 0, b2 = 0;
+    const st = 16 * barLen, i0 = Math.round(st * sr), i1 = len, a = 1 - Math.exp(-TAU * 900 / sr);
+    for (let i = i0; i < i1; i++) {
+      const t = i / sr - st; let l = 0, r = 0;
+      for (let k = 0; k < 6; k++) { p[k] += fr[k >> 1] * (k & 1 ? 1.004 : 0.996) / sr; p[k] -= Math.floor(p[k]); const s = 2 * p[k] - 1; if (k & 1) r += s; else l += s; }
+      a1 += a * (l - a1); a2 += a * (a1 - a2); b1 += a * (r - b1); b2 += a * (b1 - b2);
+      const g = 0.09 * Math.min(1, t / barLen, (i1 - i) / sr / 0.05);
+      L[i] += a2 * g; R[i] += b2 * g;
+    }
+  }
+  // Riser (Takte 24–31)
+  {
+    const st = 24 * barLen, i0 = Math.round(st * sr), dur = 8 * barLen; let lo = 0, bd = 0;
+    for (let i = i0; i < len; i++) {
+      const pr = (i / sr - st) / dur, fc = Math.min(7000, 300 * Math.pow(30, pr)), f = 2 * Math.sin(Math.PI * fc / sr);
+      const x = rnd() * 2 - 1; lo += f * bd; const hi = x - lo - 0.5 * bd; bd += f * hi;
+      const v = bd * 0.12 * pr * pr; L[i] += v; R[i] += v;
+    }
+  }
+  let pk = 0; for (let i = 0; i < len; i++) pk = Math.max(pk, Math.abs(L[i]), Math.abs(R[i]));
+  const g = 0.89 / pk; for (let i = 0; i < len; i++) { L[i] *= g; R[i] *= g; }
+  truth.events.sort((a, b) => a.t - b.t);
+  return { L, R, truth };
+}
+</script>
+
+<!-- ============================================================
+     RENDER: WebGPU – Feedback/Warp + Composite
+     ============================================================ -->
+<script id="render">
+const WGSL = /* wgsl */`
+struct U {
+  res: vec2f, time: f32, aspect: f32,
+  zoom: f32, rot: f32, decay: f32, flowAmt: f32,
+  flowScale: f32, flowSpeed: f32, subWarp: f32, ringR: f32,
+  ringI: f32, ringW: f32, slit: f32, slitY: f32,
+  sparks: f32, invert: f32, chroma: f32, exposure: f32,
+  vignette: f32, grain: f32, accentMix: f32, drop: f32,
+  accent: vec3f, beatPhase: f32,
+  barPhase: f32, seed: f32, blackLift: f32, pad1: f32,
+};
+@group(0) @binding(0) var<uniform> u: U;
+@group(0) @binding(1) var samp: sampler;
+@group(0) @binding(2) var src: texture_2d<f32>;
+
+struct VO { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
+@vertex fn vs(@builtin(vertex_index) i: u32) -> VO {
+  var p = array<vec2f, 3>(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
+  var o: VO; o.pos = vec4f(p[i], 0.0, 1.0); o.uv = p[i] * vec2f(0.5, -0.5) + 0.5; return o;
+}
+fn hash21(p: vec2f) -> f32 { var q = fract(p * vec2f(123.34, 456.21)); q = q + dot(q, q + 45.32); return fract(q.x * q.y); }
+fn vnoise(p: vec2f) -> f32 {
+  let i = floor(p); let f = fract(p); let w = f * f * (3.0 - 2.0 * f);
+  let a = hash21(i); let b = hash21(i + vec2f(1.0, 0.0)); let c = hash21(i + vec2f(0.0, 1.0)); let d = hash21(i + vec2f(1.0, 1.0));
+  return mix(mix(a, b, w.x), mix(c, d, w.x), w.y);
+}
+fn fbm(p0: vec2f) -> f32 {
+  var p = p0; var a = 0.5; var s = 0.0;
+  for (var k = 0; k < 3; k++) { s += a * vnoise(p); p = p * 2.03 + vec2f(1.7, 9.2); a *= 0.5; }
+  return s;
+}
+fn curl(p: vec2f) -> vec2f {
+  let e = 0.05;
+  let dx = fbm(p + vec2f(e, 0.0)) - fbm(p - vec2f(e, 0.0));
+  let dy = fbm(p + vec2f(0.0, e)) - fbm(p - vec2f(0.0, e));
+  return vec2f(dy, -dx) / (2.0 * e);
+}
+
+@fragment fn fsWarp(in: VO) -> @location(0) vec4f {
+  let asp = vec2f(u.aspect, 1.0);
+  let p = (in.uv - 0.5) * asp;
+  let c = cos(u.rot); let s = sin(u.rot);
+  var q = mat2x2f(c, -s, s, c) * p;
+  q = q * (1.0 - u.zoom);
+  let r = length(q) + 1e-4;
+  q += (q / r) * sin(r * 18.0 - u.time * 3.0) * u.subWarp;
+  q += curl(q * u.flowScale + vec2f(u.time * u.flowSpeed, -u.time * u.flowSpeed * 0.7)) * u.flowAmt;
+  let uv2 = q / asp + 0.5;
+  let px = 1.0 / u.res;
+  var col = textureSample(src, samp, uv2).rgb * 0.6;
+  col += textureSample(src, samp, uv2 + vec2f(px.x, 0.0)).rgb * 0.1;
+  col += textureSample(src, samp, uv2 - vec2f(px.x, 0.0)).rgb * 0.1;
+  col += textureSample(src, samp, uv2 + vec2f(0.0, px.y)).rgb * 0.1;
+  col += textureSample(src, samp, uv2 - vec2f(0.0, px.y)).rgb * 0.1;
+  let edge = smoothstep(0.0, 0.02, uv2.x) * smoothstep(1.0, 0.98, uv2.x) * smoothstep(0.0, 0.02, uv2.y) * smoothstep(1.0, 0.98, uv2.y);
+  col = max(col * u.decay * edge - vec3f(u.blackLift), vec3f(0.0));   // Schwarzpunkt: kein Dunst
+
+  // Injektion
+  let rr = length(p);
+  let rd = (rr - u.ringR) / u.ringW;
+  let tint = mix(vec3f(1.0), u.accent, u.accentMix);
+  col += tint * exp(-rd * rd) * u.ringI;
+  let sd = (p.y - u.slitY) / 0.0035;
+  col += vec3f(exp(-sd * sd) * u.slit);
+  let cell = floor(p * 90.0 + u.seed * 17.0);
+  col += vec3f(step(1.0 - 0.02 * u.sparks, hash21(cell)) * u.sparks);
+  col += vec3f(u.drop * 0.6);
+  return vec4f(min(col, vec3f(8.0)), 1.0);
+}
+
+@fragment fn fsComp(in: VO) -> @location(0) vec4f {
+  let d = in.uv - 0.5;
+  let ca = u.chroma;
+  let rC = textureSample(src, samp, in.uv + d * ca).r;
+  let gC = textureSample(src, samp, in.uv).g;
+  let bC = textureSample(src, samp, in.uv - d * ca).b;
+  var col = vec3f(rC, gC, bC);
+  col = 1.0 - exp(-col * u.exposure);
+  col = mix(col, 1.0 - col, u.invert);
+  let dv = d * vec2f(u.aspect, 1.0);
+  col *= clamp(1.0 - u.vignette * dot(dv, dv) * 0.8, 0.0, 1.0);
+  let n = hash21(in.pos.xy + fract(u.time * 7.0) * vec2f(113.0, 71.0)) - 0.5;
+  col += vec3f(n * u.grain);
+  return vec4f(col, 1.0);
+}`;
+
+class Renderer {
+  async init(canvas) {
+    if (!navigator.gpu) throw new Error('WebGPU nicht verfügbar (navigator.gpu fehlt)');
+    const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+    if (!adapter) throw new Error('Kein WebGPU-Adapter');
+    const dev = this.device = await adapter.requestDevice();
+    dev.lost.then(i => console.warn('GPU-Device verloren:', i.message));
+    this.canvas = canvas; this.ctx = canvas.getContext('webgpu');
+    this.format = navigator.gpu.getPreferredCanvasFormat();
+    this.ctx.configure({ device: dev, format: this.format, alphaMode: 'opaque' });
+    const mod = dev.createShaderModule({ code: WGSL });
+    const info = await mod.getCompilationInfo();
+    const errs = info.messages.filter(m => m.type === 'error');
+    if (errs.length) throw new Error('WGSL: ' + errs.map(e => `${e.lineNum}:${e.linePos} ${e.message}`).join(' | '));
+    this.ubuf = dev.createBuffer({ size: 128, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.samp = dev.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
+    const mk = (fs, format) => dev.createRenderPipeline({ layout: 'auto', vertex: { module: mod, entryPoint: 'vs' }, fragment: { module: mod, entryPoint: fs, targets: [{ format }] }, primitive: { topology: 'triangle-list' } });
+    this.pWarp = mk('fsWarp', 'rgba16float'); this.pComp = mk('fsComp', this.format);
+    this.u = new Float32Array(32); this.tex = []; this.cur = 0;
+  }
+  resize(w, h) {
+    w = Math.max(2, w | 0); h = Math.max(2, h | 0);
+    if (this.w === w && this.h === h) return;
+    this.w = w; this.h = h; this.canvas.width = w; this.canvas.height = h;
+    this.tex.forEach(t => t.destroy());
+    this.tex = [0, 1].map(() => this.device.createTexture({ size: [w, h], format: 'rgba16float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC }));
+    const bg = (p, t) => this.device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.ubuf } }, { binding: 1, resource: this.samp }, { binding: 2, resource: t.createView() }] });
+    this.bgWarp = this.tex.map(t => bg(this.pWarp, t)); this.bgComp = this.tex.map(t => bg(this.pComp, t));
+    this.cur = 0;
+  }
+  frame() {
+    const dev = this.device, u = this.u;
+    u[0] = this.w; u[1] = this.h; u[3] = this.w / this.h;
+    dev.queue.writeBuffer(this.ubuf, 0, u);
+    const enc = dev.createCommandEncoder(), s = this.cur, d = 1 - s;
+    let p = enc.beginRenderPass({ colorAttachments: [{ view: this.tex[d].createView(), loadOp: 'clear', clearValue: [0, 0, 0, 1], storeOp: 'store' }] });
+    p.setPipeline(this.pWarp); p.setBindGroup(0, this.bgWarp[s]); p.draw(3); p.end();
+    p = enc.beginRenderPass({ colorAttachments: [{ view: this.ctx.getCurrentTexture().createView(), loadOp: 'clear', clearValue: [0, 0, 0, 1], storeOp: 'store' }] });
+    p.setPipeline(this.pComp); p.setBindGroup(0, this.bgComp[d]); p.draw(3); p.end();
+    dev.queue.submit([enc.finish()]);
+    this.cur = d;
+  }
+}
+</script>
+
+<!-- ============================================================
+     VISUALS: Feature-Bus → Uniforms (Phase-0-Mini-Matrix)
+     ============================================================ -->
+<script id="visuals">
+class Visuals {
+  constructor(cfg) {
+    this.V = cfg.visual; this.x = 0; this.v = 0;
+    this.kick = 0; this.snare = 0; this.hat = 0; this.inv = 0; this.drop = 0; this.accent = 0; this.chromaE = 0;
+    this.slitY = 0; this.rot = 1; this.seed = 0; this.decay = 0.93; this.baseZoom = 0; this.time = 0;
+  }
+  event(e, bus) {
+    const V = this.V;
+    switch (e.type) {
+      case 'kick': this.v += V.kickImpulse * 2 * Math.PI * V.springHz; this.kick = 1; break;
+      case 'snare':
+        this.snare = 1; this.slitY = (Math.random() - 0.5) * 0.7;
+        if (V.strobe && bus.state === 'DROP') this.inv = V.snareInvert; break;
+      case 'breakSnare': this.snare = Math.max(this.snare, 0.45); this.chromaE += V.breakChroma; this.slitY = (Math.random() - 0.5) * 0.7; break;
+      case 'hat': this.hat = Math.min(1, this.hat + 0.6); this.seed = Math.random(); break;
+      case 'drop': this.drop = V.dropFlash; this.accent = 1; break;
+      case 'phraseStart': this.rot *= -1; break;
+    }
+  }
+  update(dt, bus, u) {
+    const V = this.V, c = bus.continuous, st = bus.state, k = dt * 60;
+    this.time += dt;
+    const w = 2 * Math.PI * V.springHz;
+    this.v += (-w * w * this.x - 2 * V.springDamp * w * this.v) * dt; this.x += this.v * dt;
+    const ex = tau => Math.exp(-dt / tau);
+    this.kick *= ex(0.12); this.snare *= ex(0.09); this.hat *= ex(0.05); this.inv *= ex(0.035);
+    this.drop *= ex(0.25); this.accent *= ex(2.5); this.chromaE *= ex(0.15);
+    const buildProg = st === 'BUILD' ? Math.min(1, (bus.t - bus.stateT) / (8 * 60 / bus.clock.bpm * 4)) : 0;
+    const a = 1 - Math.exp(-dt / 0.6);
+    this.decay += a * ((V.decay[st] ?? 0.93) - this.decay);
+    this.baseZoom += a * ((V.baseZoom[st] ?? 0) + V.buildZoomAdd * buildProg - this.baseZoom);
+
+    u[2] = this.time;
+    u[4] = (this.baseZoom + V.kickZoom * this.x) * k;
+    u[5] = this.rot * (V.rotBase + V.rotBuild * buildProg) * k;
+    u[6] = Math.pow(this.decay, k);
+    u[7] = (V.flowBase + V.flowMids * c.mids * c.mids) * k;
+    u[8] = V.flowScale + (c.wobbleRate || 0) * 0.25;
+    u[9] = 0.05 + c.mids * 0.3;
+    u[10] = V.subWarp * c.sub * c.sub * k;
+    u[11] = V.ringBase + V.ringKick * this.kick + 0.05 * c.sub;
+    u[12] = 0.05 + 0.6 * this.kick;
+    u[13] = 0.003 + 0.01 * this.kick;
+    u[14] = V.snareSlit * this.snare ** 3;
+    u[15] = this.slitY;
+    u[16] = V.hatSparks * this.hat;
+    u[17] = this.inv;
+    u[18] = V.chromaBase + V.chromaMids * c.mids + 0.02 * this.chromaE;
+    u[19] = V.exposure;
+    u[20] = V.vignette * (1.1 - 0.5 * c.sub);
+    u[21] = V.grain;
+    u[22] = Math.max(this.accent, st === 'DROP' ? 0.5 * this.kick : 0);
+    u[23] = this.drop * this.drop;
+    u[24] = V.accent[0]; u[25] = V.accent[1]; u[26] = V.accent[2];
+    u[27] = bus.clock.beatPhase; u[28] = bus.clock.barPhase; u[29] = this.seed; u[30] = V.blackLift * k;
+  }
+}
+</script>
+
+<!-- ============================================================
+     DEBUG-OVERLAY
+     ============================================================ -->
+<script id="overlay">
+class Overlay {
+  constructor(cv) { this.cv = cv; this.g = cv.getContext('2d'); this.log = []; this.visible = true; }
+  resize(w, h, dpr) { this.w = w; this.h = h; this.dpr = dpr; this.cv.width = w * dpr; this.cv.height = h * dpr; }
+  add(e) { this.log.push(e); }
+  draw(s) {
+    const g = this.g, { w, h } = this; g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); g.clearRect(0, 0, w, h);
+    if (!this.visible || !s.bus) return;
+    const { bus, an } = s, c = bus.continuous, ck = bus.clock, now = bus.t;
+    const ACC = '#ff2e1f', INK = 'rgba(233,233,230,.92)', DIM = 'rgba(233,233,230,.45)';
+    this.log = this.log.filter(e => e.t > now - 12 * an.P);
+    // Textblock
+    g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(8, 8, 262, 150);
+    g.font = '12px "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace'; g.textBaseline = 'top';
+    const line = (y, t, col = INK) => { g.fillStyle = col; g.fillText(t, 16, y); };
+    line(14, 'QZB VISUAL ENGINE · P0', DIM);
+    line(32, `SRC ${s.src.padEnd(6)} ${s.engine.padEnd(9)} ${String(Math.round(s.fps)).padStart(3)} fps`);
+    line(48, `BPM ${ck.bpm.toFixed(2)}  str ${an.strength.toFixed(2)}  ${ck.locked ? 'LOCK' : '----'}${ck.halftime ? ' HT' : ''}`, ck.locked ? INK : ACC);
+    line(64, `BAR ${String(ck.barIndex).padStart(4)}  PHR ${String(ck.phraseBar + 1).padStart(2)}/${an.cfg.structure.phraseBars}`);
+    line(80, `STATE ${bus.state}`, bus.state === 'DROP' ? ACC : INK);
+    line(96, `LAT ${s.lat.toFixed(0)} ms  (offset ${an.cfg.latencyOffsetMs} ms)`);
+    line(112, `WOB ${c.wobbleRate ? c.wobbleRate.toFixed(1) + ' Hz' : '  –  '}  CEN ${s.spec ? (s.spec.centroid / 1000).toFixed(1) + 'k' : '–'}  W ${c.width.toFixed(2)}`);
+    // Beat-Kästchen
+    for (let i = 0; i < 4; i++) {
+      const on = ck.beatInBar === i; g.fillStyle = on ? (i === 0 ? ACC : INK) : 'rgba(233,233,230,.15)';
+      const sz = on ? 14 * (1 - 0.4 * ck.beatPhase) : 10; g.fillRect(16 + i * 22 + (14 - sz) / 2, 132 + (14 - sz) / 2, sz, sz);
+    }
+    g.fillStyle = DIM; g.fillText(`beat ${(ck.beatPhase).toFixed(2)}`, 110, 134);
+
+    // Meter
+    const names = ['SUB', 'KB', 'KC', 'SB', 'SC', 'MID', 'HAT', 'RMS', 'WID'];
+    const vals = [...c.bands, c.rms, c.width];
+    const narrow = w < 520, mw = 14, mh = narrow ? 70 : 110, mx = narrow ? 16 : w - 12 - names.length * (mw + 6), my = narrow ? 176 : 60;
+    g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(mx - 8, my - 8, names.length * (mw + 6) + 10, mh + 30);
+    names.forEach((n, i) => {
+      const x = mx + i * (mw + 6), v = Math.max(0, Math.min(1, vals[i]));
+      g.fillStyle = 'rgba(233,233,230,.12)'; g.fillRect(x, my, mw, mh);
+      g.fillStyle = i === 0 ? ACC : INK; g.fillRect(x, my + mh * (1 - v), mw, mh * v);
+      g.fillStyle = DIM; g.font = '9px ui-monospace,Menlo,Consolas,monospace'; g.fillText(n, x - 1, my + mh + 6);
+    });
+
+    // Timeline: letzte 2 Takte, Beat-Grid aus der Clock
+    const win = 8 * an.P, tx = 12, tw = w - 24, th = 74, ty = h - th - 12;
+    const X = t => tx + (t - (now - win)) / win * tw;
+    g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(tx, ty, tw, th);
+    const b0 = Math.ceil(an.beatPos(now - win)), b1 = Math.floor(an.beatPos(now));
+    g.font = '10px ui-monospace,Menlo,Consolas,monospace';
+    for (let b = b0; b <= b1; b++) {
+      const x = X(an.timeOfBeat(b)), isBar = (((b - an.down) % 4) + 4) % 4 === 0;
+      g.fillStyle = isBar ? 'rgba(233,233,230,.55)' : 'rgba(233,233,230,.15)'; g.fillRect(x, ty, 1, th);
+      if (isBar) { g.fillStyle = DIM; g.fillText(String(Math.floor((b - an.down) / 4)), x + 3, ty + 3); }
+    }
+    const rows = { kick: 22, snare: 40, breakSnare: 40, hat: 58 };
+    g.fillStyle = DIM; g.fillText('K', tx + 3, ty + 16); g.fillText('S', tx + 3, ty + 34); g.fillText('H', tx + 3, ty + 52);
+    for (const e of this.log) {
+      if (e.t < now - win) continue;
+      const x = X(e.t);
+      if (rows[e.type] !== undefined) {
+        g.fillStyle = e.type === 'kick' ? ACC : e.type === 'breakSnare' ? DIM : INK;
+        const hh = e.type === 'breakSnare' ? 6 : e.type === 'hat' ? 7 : 12;
+        g.fillRect(x - 1.5, ty + rows[e.type] - hh / 2 + 2, 3, hh);
+      } else if (['drop', 'breakdownStart', 'buildStart', 'phraseStart'].includes(e.type)) {
+        g.fillStyle = e.type === 'drop' ? ACC : INK; g.fillRect(x, ty, 2, th);
+        g.fillText(e.type === 'phraseStart' ? 'P' + e.len : e.type.replace('Start', '').toUpperCase(), x + 4, ty + th - 13);
+      }
+    }
+    g.fillStyle = ACC; g.fillRect(tx + tw - 1, ty, 2, th);
+  }
+}
+</script>
+
+<!-- ============================================================
+     APP: Audio-Graph, Quellen, Loop, Bedienung
+     ============================================================ -->
+<script id="app">
+{
+const $ = id => document.getElementById(id);
+const gfx = $('gfx'), dbgCv = $('dbg'), startEl = $('start'), hud = $('hud'), msg = $('msg'), devSel = $('dev');
+const overlay = new Overlay(dbgCv);
+const visuals = new Visuals(CONFIG);
+let renderer = null, gpuErr = '';
+let ac = null, analyzer = null, srcNode = null, stream = null, aNode = null, fft = null, srcKind = '', engine = '';
+let pending = [], bus = {}, last = performance.now(), fps = 60, running = false, spec = null, prevMag = null;
+
+async function initGPU() {
+  try { const r = new Renderer(); await r.init(gfx); renderer = r; resize(); }
+  catch (e) { renderer = null; gpuErr = e.message; console.warn(e); }
+}
+const gpuReady = initGPU();
+
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, CONFIG.maxDpr);
+  if (renderer) renderer.resize(innerWidth * dpr, innerHeight * dpr);
+  overlay.resize(innerWidth, innerHeight, window.devicePixelRatio || 1);
+}
+addEventListener('resize', resize);
+
+async function ensureAudio() {
+  if (ac) return;
+  ac = new AudioContext({ latencyHint: 'interactive' });
+  analyzer = new Analyzer(ac.sampleRate, CONFIG);
+  const opts = processorOptions(CONFIG);
+  try {
+    // Blob-URL (https/localhost); bei file:// blockt Chrome Blob-Worklets → Data-URL versuchen
+    const src = workletSource();
+    try { await ac.audioWorklet.addModule(URL.createObjectURL(new Blob([src], { type: 'application/javascript' }))); }
+    catch (e1) { await ac.audioWorklet.addModule('data:application/javascript;charset=utf-8,' + encodeURIComponent(src)); }
+    aNode = new AudioWorkletNode(ac, 'qzb-analysis', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 2, channelCountMode: 'explicit', processorOptions: opts });
+    aNode.port.onmessage = e => analyzer.push(e.data.frame, e.data.data);
+    engine = 'worklet';
+  } catch (err) {
+    console.warn('AudioWorklet nicht verfügbar, Fallback ScriptProcessor:', err);
+    const core = new QZBCore(opts, ac.sampleRate); core.post = m => analyzer.push(m.frame, m.data);
+    aNode = ac.createScriptProcessor(512, 2, 1);
+    aNode.onaudioprocess = e => {
+      const ib = e.inputBuffer, L = ib.getChannelData(0), R = ib.numberOfChannels > 1 ? ib.getChannelData(1) : L;
+      const f0 = Math.round(e.playbackTime * ac.sampleRate) - 512;
+      for (let i = 0; i < L.length; i += 128) core.process([L.subarray(i, i + 128), R.subarray(i, i + 128)], f0 + i);
+    };
+    engine = 'scriptproc';
+  }
+  const mute = ac.createGain(); mute.gain.value = 0; aNode.connect(mute).connect(ac.destination);
+  fft = ac.createAnalyser(); fft.fftSize = 2048; fft.smoothingTimeConstant = 0;
+}
+
+function stopSource() {
+  try { srcNode && srcNode.disconnect(); srcNode && srcNode.stop && srcNode.stop(); } catch (e) {}
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  srcNode = null; stream = null;
+}
+function connect(node, toSpeakers) {
+  srcNode = node; node.connect(aNode); node.connect(fft); if (toSpeakers) node.connect(ac.destination);
+}
+function playBuffer(buf) {
+  const s = ac.createBufferSource(); s.buffer = buf; s.loop = true; connect(s, true); s.start();
+}
+
+async function startLive(deviceId) {
+  await ensureAudio(); stopSource();
+  stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: deviceId ? { exact: deviceId } : undefined, echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 2 } });
+  connect(ac.createMediaStreamSource(stream), false); srcKind = 'LIVE';
+  const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
+  devSel.innerHTML = ''; devs.forEach((d, i) => { const o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || `Eingang ${i + 1}`; devSel.appendChild(o); });
+  const cur = stream.getAudioTracks()[0].getSettings().deviceId; if (cur) devSel.value = cur;
+  devSel.classList.toggle('hidden', devs.length < 2);
+}
+async function startFile(file) {
+  await ensureAudio(); stopSource();
+  playBuffer(await ac.decodeAudioData(await file.arrayBuffer())); srcKind = 'FILE'; devSel.classList.add('hidden');
+}
+async function startTest() {
+  await ensureAudio(); stopSource();
+  const { L, R } = genTestSignal(ac.sampleRate);
+  const buf = ac.createBuffer(2, L.length, ac.sampleRate); buf.copyToChannel(L, 0); buf.copyToChannel(R, 1);
+  playBuffer(buf); srcKind = 'TEST'; devSel.classList.add('hidden');
+}
+
+async function go(fn) {
+  msg.textContent = '';
+  try {
+    await fn(); if (ac.state !== 'running') await ac.resume();
+    await gpuReady; resize();
+    startEl.classList.add('hidden'); hud.classList.remove('hidden'); poke();
+    if (!renderer) msg.textContent = 'WebGPU: ' + gpuErr;
+    if (!running) { running = true; requestAnimationFrame(loop); }
+  } catch (e) {
+    console.error(e);
+    msg.textContent = (e.name === 'NotAllowedError' || e.name === 'SecurityError')
+      ? 'Eingang blockiert. Im Claude-Artifact ist das Mikrofon gesperrt – lokal in Chrome öffnen oder Datei/Testsignal nutzen.'
+      : 'Fehler: ' + e.message;
+  }
+}
+
+function spectral() {
+  const n = fft.frequencyBinCount, a = spectral.buf || (spectral.buf = new Float32Array(n));
+  fft.getFloatFrequencyData(a);
+  if (!prevMag) prevMag = new Float32Array(n);
+  let sm = 0, sf = 0, flux = 0, lg = 0; const hz = ac.sampleRate / fft.fftSize;
+  for (let i = 1; i < n; i++) {
+    const m = Math.pow(10, a[i] / 20); sm += m; sf += m * i * hz; lg += Math.log(m + 1e-12);
+    const df = m - prevMag[i]; if (df > 0) flux += df; prevMag[i] = m;
+  }
+  return { centroid: sm > 0 ? sf / sm : 0, flux, flatness: sm > 0 ? Math.exp(lg / (n - 1)) / (sm / (n - 1)) : 0 };
+}
+
+function loop(ts) {
+  requestAnimationFrame(loop);
+  const dt = Math.min(0.1, (ts - last) / 1000); last = ts; fps += (1 / Math.max(dt, 1e-3) - fps) * 0.05;
+  if (!analyzer) return;
+  const outLat = (ac.outputLatency || 0) + (ac.baseLatency || 0);
+  const visDelay = (srcKind === 'LIVE' ? 0 : outLat) + CONFIG.latencyOffsetMs / 1000;
+  const now = ac.currentTime - visDelay;
+  analyzer.getBus(now, bus);
+  spec = spectral(); Object.assign(bus.continuous, spec);
+  pending.push(...analyzer.events); analyzer.events.length = 0;
+  const due = [], keep = [];
+  for (const e of pending) (e.t <= now ? due : keep).push(e);
+  pending = keep;
+  for (const e of due) { visuals.event(e, bus); overlay.add(e); }
+  if (renderer) { visuals.update(dt, bus, renderer.u); renderer.frame(); }
+  const lat = (srcKind === 'LIVE' ? (ac.baseLatency || 0) : outLat) * 1000 + CONFIG.batchBlocks * CONFIG.blockSize / ac.sampleRate * 1000;
+  overlay.draw({ bus, an: analyzer, fps, src: srcKind, engine: renderer ? engine : engine + '/noGPU', lat, spec });
+}
+
+// Bedienung
+$('bLive').onclick = () => go(() => startLive());
+$('bTest').onclick = () => go(startTest);
+$('bFile').onclick = () => $('file').click();
+$('file').onchange = e => { const f = e.target.files[0]; if (f) go(() => startFile(f)); e.target.value = ''; };
+devSel.onchange = () => go(() => startLive(devSel.value));
+const tapNow = () => analyzer && analyzer.tap(ac.currentTime - (srcKind === 'LIVE' ? 0 : (ac.outputLatency || 0) + (ac.baseLatency || 0)));
+const downNow = () => analyzer && analyzer.setDownbeat(bus.t);
+const full = () => { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}); };
+const toSrc = () => { stopSource(); startEl.classList.remove('hidden'); hud.classList.add('hidden'); };
+$('hDbg').onclick = () => overlay.visible = !overlay.visible;
+$('hTap').onclick = tapNow; $('hDown').onclick = downNow; $('hFull').onclick = full; $('hSrc').onclick = toSrc;
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'SELECT') return;
+  const k = e.key.toLowerCase();
+  if (k === 'd') overlay.visible = !overlay.visible;
+  else if (k === 't') tapNow();
+  else if (k === 'r') downNow();
+  else if (k === 'f') full();
+  else if (k === '[') analyzer && analyzer.nudge(-0.01 * 1000);
+  else if (k === ']') analyzer && analyzer.nudge(0.01 * 1000);
+  else if (k === 'escape' && !document.fullscreenElement) toSrc();
+});
+let idleT = 0;
+function poke() { hud.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => hud.classList.add('idle'), 3000); }
+addEventListener('pointermove', poke); addEventListener('pointerdown', poke);
+resize();
+// Debug-Zugriff in der Konsole: QZB.analyzer, QZB.renderer.u, QZB.bus …
+window.QZB = { get analyzer() { return analyzer; }, get renderer() { return renderer; }, get bus() { return bus; }, visuals, overlay, CONFIG };
+}
+</script>
+</body>
+</html>
