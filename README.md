@@ -17,9 +17,9 @@ Audioreaktiver Live-Visualizer für den QZB-Sound (Drum and Bass, 170–178 BPM)
 | Lokaler Server (`npx serve prototypes` o. ä.) | ✓ | ✓ | Falls `file://` Probleme macht |
 | Claude-Artifact-Link | ✗ (Mikrofon im Artifact gesperrt) | ✓ | Schnell am Handy/Rechner anschauen |
 
-Tasten Phase 2: **← →** Preset · **1–8** Preset direkt · **A** Director an/aus · **X** Zufalls-Preset (landet zusätzlich als JSON in der Konsole).
+Tasten Phase 2: **← →** Preset · **1–9** Preset direkt · **A** Director an/aus · **X** Zufalls-Preset (landet zusätzlich als JSON in der Konsole) · **− / +** Intensity · **H** Hilfe (erklärt das Overlay).
 Tasten: **D** Overlay · **T** Tap · **R** Downbeat setzen · **[ ]** Phase ±10 ms · **F** Vollbild · **Esc** Quelle wechseln.
 Im Overlay zeigt die Zeile `SRC` die Analyse-Engine: `worklet` (normal) oder `scriptproc` (Fallback, mehr Latenz).
 Overlay Phase 1: Pattern-Grid (rot = Kick, weiss = Snare, Deckkraft = Wahrscheinlichkeit, ab Downbeat), `PRED` = Vorhersagen gesendet/bestätigt/verfehlt und PLL-Phasenfehler, Zeitleiste mit hohlen Markern für Vorhersagen und Zeile `B` für Bass-Stabs, `HT` = Halftime, Wobble mit Rasterwert.
 
-Status: Phase 2 (Engine-Kern) umgesetzt. Phase 1.5 (Analyse an echten Tracks) und 2.5 (Editor, Randomizer) offen.
+Status: Phase 2.1 umgesetzt (analog/grimey, Felder, Stempel, Bass-Tonhöhe). Phase 1.5 (Analyse an echten Tracks) und 2.5 (Editor, Randomizer) offen.

@@ -1,6 +1,6 @@
 # QZB Visual Engine – Konzept & Leitfaden
 
-Stand: 25.11.2026 · Status: Phase 2 (Engine-Kern) umgesetzt, Analyse-Nachschärfung (Phase 1.5) parallel
+Stand: 25.11.2026 · Status: Phase 2.1 (analog/grimey, Felder, Stempel, Bass-Tonhöhe) umgesetzt, Analyse-Nachschärfung (Phase 1.5) folgt mit weiteren Tracks
 
 ## 0. Kurzfassung
 
@@ -81,17 +81,22 @@ Hinweis: Ein eigenes «Claude-Animationssystem» gibt es nicht – gemeint ist, 
 - Rate nur aus tempo-synchronen Kandidaten (1/4, 1/8T, 1/8, 1/16T, 1/16), Hochpass über 2 Beats gegen Schwebungen/Notenwechsel.
 - Grenze: gegatete Bass-Stabs (Neuro) sind perkussiv → HPSS entfernt sie, ein LFO darunter ist dann nicht messbar.
 
+### 2.7a Bass-Tonhöhe und Mid-Stabs (seit Phase 2.1)
+- **Bass-Tonhöhe:** Tiefpass 150 Hz (2× Biquad) → ÷16 → YIN (30–120 Hz, Fenster 70 ms) im DSP-Kern. Sperre 170 ms nach Kicks (Kick-Sweep/-Ausklang ist selbst tonal), Median über 9 Messungen, Hysterese 0.75 Halbtöne. Event `bassNote {note, dir}` bei stabilem Wechsel. Test: 89–98 % der Drop-Zeit richtige Note (±½ HT), 9–15 Notenwechsel pro 2 Loops.
+- **Mid-Stab (experimentell):** Anstieg ≥ 6 dB der HPSS-harmonischen 400–1600-Hz-Energie in ~21 ms, nicht an Drum-Onsets → Event `stab` (Chords, Stabs, Vocal-Einsätze, Reese-Bewegung). Keine Ground Truth; ~1 pro Sekunde bei echten Tracks.
+
 ### 2.8a Pattern-Memory (seit Phase 1)
 - Wahrscheinlichkeit für Kick/Snare pro 16tel (absolut zum Beat-Raster), EMA pro Takt (`alpha` 0.5).
 - Daraus: **Downbeat + Halftime** (Hypothesen-Score über 4 Rotationen × normal/halftime), **Klassifikations-Prior** (P(Kick) − P(Snare) am Step), **Grid-Vorhersage** und **Fill-Erkennung** (Drum-Dichte der letzten 2 Beats vs. Ø der letzten Drop-Takte).
 - **Grid-Vorhersage:** Steps mit P ≥ 0.8 werden ~16 ms vor dem Grid-Zeitpunkt als Event gesendet (`predicted: true`), der echte Treffer bestätigt nur. Gesperrt bei unsicherer Phase (PLL-Fehler > 6 ms), im letzten Takt vor 4er-Grenzen, nach einem Fill und nach einem Fehltreffer bis Taktende.
 - **Bass-Stab:** Low-End-Transient ohne Click und leise → Event `bass` statt `kick`.
+- **Hats** (seit 2.1) ebenfalls im Pattern-Memory und vorhergesagt (Schwelle 0.85, eigene Sperre nach Fehltreffer). Hat-Latenz Ø 26 ms statt 35 ms.
 
 ### 2.8 Feature-Bus (einzige Schnittstelle zwischen Analyse und Rendering)
 
 ```text
-continuous:  sub, kick, snare, mids, hats, rms, centroid, flux, flatness, width, harm, wobbleRate, wobbleConf, energyLong
-events:      kick, snare, breakSnare, hat, bass, drop, breakdownStart, buildStart, fill, phraseStart   (+ predicted: true bei Vorhersage)
+continuous:  sub, kick, snare, mids, hats, rms, centroid, flux, flatness, width, harm, wobbleRate, wobbleConf, bassLfo, bassMidi, bassPitch, energyLong
+events:      kick, snare, breakSnare, hat, bass, bassNote {note, dir}, stab, drop, breakdownStart, buildStart, fill, phraseStart   (+ predicted: true bei Vorhersage)
 clock:       bpm, beatPhase (0–1), barPhase (0–1), phrasePhase (0–1), beatIndex, barIndex, halftime (bool)
 ```
 
@@ -113,6 +118,15 @@ clock:       bpm, beatPhase (0–1), barPhase (0–1), phrasePhase (0–1), beat
 4. **Feedback-Warp** (Kern von MilkDrop): Operator-Stack Kaleidoskop → Spiegel → Rotation/Wirbel → Zoom/Tunnel → Radialwelle → Curl-Flow → Glitch-Bänder; Blur/Sharpen, Farbdrehung, Decay, weiche Begrenzung.
 5. **Bloom** (¼ Auflösung) → **Composite**: Luminanz → Tonemapping → Kontrast → **Palette als Gradient-Map** (8 dunkle Paletten), Invert/Flash, Slice-Glitch, Chroma, Vignette, Scanlines, Grain.
 
+### 3.1a Seit Phase 2.1: analog / grimey / flächig
+Feedback von Thomas: zu mittig, zu «klassischer Visualizer», zu viele Spiegelungen. Umgesetzt:
+- **Bildfokus** `ly.x/ly.y`: alle Warp-Operatoren, Partikel, Ribbon und SDF-Fluchtpunkt beziehen sich auf einen frei setzbaren (und modulierbaren) Fokuspunkt statt auf die Mitte.
+- **Analoge Felder** (im Inject-Pass): Scanlines als Bass-Seismograph über die ganze Breite, Barcode, Halbton-Raster, Höhenlinien; Noise-Maske für partielle Abdeckung, Tear-Bänder (Snare), Flicker (Hats).
+- **Event-Stempel:** Kick/Snare/Hat/Stab/Bassnote spawnen grafische Marken (Balken, Säule, Rahmen, Registriermarke, Glitch-Block, Bass-Linie, Punkt) an Rasterzellen (12 × 7), max. 16 gleichzeitig. Bass-Linie sitzt auf der Höhe der Bass-Tonhöhe. Vorhergesagte Events spawnen latenzfrei.
+- **Analog-Composite:** Gate-Weave, Zeilen-Jitter, Flicker, Halation, Staub/Kratzer; Grain nur auf Bildinhalt.
+- **Master-Intensity** (HUD-Regler, −/+, gespeichert): skaliert nur die Belichtung → Luminanz 0 bleibt tiefschwarz.
+- **Kaleidoskop/Spiegel** als Farb- statt Koordinaten-Mischung (Koordinaten-Mischung zog das Bild bei Teilwerten einseitig – «Fracture geht nur nach links»).
+
 ### 3.2 Parameter-Schema
 ~57 Parameter (`PARAMS` in `prototypes/phase2.html`): `[id, min, max, default, Randomizer-Bereich, diskret]`. Reihenfolge = GPU-Uniform-Index; die WGSL-Konstanten werden daraus generiert. Basis für Editor (UI automatisch aus dem Schema) und Randomizer.
 
@@ -132,8 +146,13 @@ clock:       bpm, beatPhase (0–1), barPhase (0–1), phrasePhase (0–1), beat
 ```
 Route = `[Quelle, Ziel, Betrag, {d: Abklingzeit s, c: Kurve lin|sq|sqrt|inv|bi, sm: Glättung s, st: Zustands-Gate}]`. Wert = base + Σ Betrag · Kurve(Quelle), geklemmt auf Schema-Bereich.
 
+### 4.2a Zustands-Varianten (seit Phase 2.1)
+Jedes Drop-Preset kann `calm` (Breakdown-Look) und `build` (Ziel am Build-Ende) als Parameter-Overrides mitbringen. Gewichtung: calm = weicher Zustand Breakdown, build = Zustand Build × (0.35 + 0.65 · Build-Fortschritt). Harte Hits und Raster-Pulse werden im Breakdown auf 15 % gedämpft (`CONFIG.director.calmDamp`, pro Preset überschreibbar). Damit wird dieselbe Bildwelt im Breakdown erkennbar ruhig, statt auf ein anderes Preset zu springen.
+`stamps`: `{ kick: ['bar', Grösse, Lebensdauer], snare: [...], hat, stab, bassNote }`.
+
 ### 4.3 Director
-- `drop` → Schnitt auf das nächste Drop-Preset (sofort, auf der 1) · `breakdownStart` → Morph über 8 Beats · `buildStart` → 4 Beats · `phraseStart` ≥ 16 Takte im Drop → nächstes Drop-Preset, 4 Beats.
+- `drop` → Schnitt auf das nächste Drop-Preset (sofort, auf der 1) · `phraseStart` ≥ 16 Takte im Drop → nächstes Drop-Preset, 4 Beats.
+- Breakdown/Build: Modus `calm` (Standard) = Preset bleibt und nutzt seinen calm-/build-Block; Modus `switch` oder Preset ohne Block → eigenes Breakdown- (8 Beats) bzw. Build-Preset (4 Beats).
 - Morph = Interpolation der fertig modulierten Parameter beider Presets (Smoothstep), diskrete Parameter wechseln bei 50 %. Das Feedback-Feld läuft durch → Übergänge wie bei MilkDrop.
 - Manuell: ←/→, 1–8, A (Director an/aus).
 
@@ -178,6 +197,11 @@ Basiswerte aus den Randomizer-Bereichen des Schemas (35 % bleiben Default), mind
 ## 8. Status-Log
 
 - 25.11.2026 – Konzept erstellt.
+- 25.11.2026 – **Phase 2.1** nach Feedback Thomas («zu mittig, zu klassisch, grimey/dark/analog-futuristisch, Breakdowns ruhig, Intensity-Regler»).
+  - Engine: Bildfokus, analoge Felder, Event-Stempel, Analog-Composite, Master-Intensity (Schwarz bleibt schwarz), Kaleido/Spiegel-Fix, Zustands-Varianten calm/build + Breakdown-Dämpfung, Director-Modus «calm».
+  - Presets: Ash Tunnel (intensiver, asymmetrisch), Monolith (ruhiger Breakdown), Scan Field, Registration, Contour, Halftone Dust (neu), Fracture (Fix), Ember Swarm (dezentriert), Low Smoke (heller). Grid Pressure entfernt.
+  - Analyse: Hat-Vorhersage; Bass-Tonhöhe (YIN) + `bassNote`; Mid-Stabs (`stab`, experimentell). Regressions-Suite unverändert.
+  - Overlay: Klartext-Labels, Pattern-Reihen KICK/SNARE/HATS mit drei Zuständen + Vorhersage-Blitz + Statistik pro Typ, Pegel-Panel mit Bandnamen und Frequenzen, Zeitleiste mit BASS (Stabs, Notenwechsel) und MIDS, Hilfe-Panel (H).
 - 25.11.2026 – **Phase 2 (Engine-Kern) umgesetzt** (`prototypes/phase2.html`).
   - Entscheid: eigene WebGPU-Engine als modernes MilkDrop (siehe 3/4). Typo-/QZB-Look gestrichen (Wunsch Thomas): generierte, düstere Visuals.
   - 8 Presets (5 Drop, 2 Breakdown, 1 Build), Director, Randomizer v1 (Taste X), `#lite`-Modus für schwächere Rechner.

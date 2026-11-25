@@ -90,7 +90,7 @@ function evaluate(res, truth, synthetic) {
   m.hat = prf(events, gt, ['hat'], ['hat']);
   const pred = events.filter(e => e.predicted && e.t > SKIP);
   m.pred = pred.length;
-  m.predFalse = pred.filter(e => !gt.some(g => (e.type === 'kick' ? g.type === 'kick' : g.type === 'snare' || g.type === 'ghost') && Math.abs(g.t - e.t) < TOL)).length;
+  m.predFalse = pred.filter(e => !gt.some(g => (e.type === 'kick' ? g.type === 'kick' : e.type === 'hat' ? g.type === 'hat' || g.type === 'hatMasked' : g.type === 'snare' || g.type === 'ghost') && Math.abs(g.t - e.t) < TOL)).length;
   if (!synthetic) return m;
 
   // Halftime pro Messpunkt (nach 2 Takten Einschwingen je Sektion)

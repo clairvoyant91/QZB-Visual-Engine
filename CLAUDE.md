@@ -26,7 +26,7 @@ Ein MilkDrop-artiger, aber visuell zeitgemässer Visualizer, der auf DnB (170–
 - Am Ende jeder grösseren Session: kurzer Status (was steht, was offen ist, nächster Schritt) und Eintrag im Status-Log von `docs/KONZEPT.md`.
 
 ## Aktueller Stand
-Phase 2 (Engine-Kern) umgesetzt: `prototypes/phase2.html` – WebGPU «modernes MilkDrop» (Partikel-Compute, Bass-Ribbon, SDF, Feedback-Warp-Operatoren, Bloom, Paletten-Composite), Parameter-Schema `PARAMS`, Modulations-Matrix (`Sources`, `PresetInst`), `Director`, `randomPreset`. Analyse wie Phase 1 + `bassLfo` (Bass-LFO-Phase im Raster). Phase 0/1 bleiben als Referenz.
-Kein Typo/QZB-Look: generierte, düstere Visuals (Wunsch Thomas). Langfristig: Editor (Farben/Presets) und Randomizer.
-Regressionstest Analyse: `node tools/analysis-harness.mjs --file prototypes/phase2.html`. Echte Tracks: `tools/analysis-batch.mjs` (ohne MIDI) bzw. `docs/EVAL.md` (mit MIDI). Audio-Dateien von Thomas nie committen.
-Offen: (1.5) Kick-Erkennung bei schwerem Low-End (QZB-Tracks: Kicks kaum im Raster), langer Lock bei Intros. (2.5) Editor + Randomizer-Qualitäts-Check + Preset-Speicher. Echte fps auf Thomas' GPU messen.
+Phase 2.1 umgesetzt: `prototypes/phase2.html` – WebGPU «modernes MilkDrop», analog/grimey: Bildfokus statt Mitte, analoge Felder (Scanlines/Barcode/Halbton/Höhenlinien), Event-Stempel, Analog-Composite, Master-Intensity (Schwarz bleibt schwarz), Presets mit `calm`/`build`-Varianten und `stamps`, Director-Modus «calm». Analyse wie Phase 1 + `bassLfo`, Hat-Vorhersage, Bass-Tonhöhe/`bassNote`, `stab`.
+Stilvorgaben Thomas: düster, grimey, minimalistisch, analog-futuristisch; nicht mittig, keine klassischen Spiegel-/Kaleido-Visualizer; Elemente reagieren gezielt auf erkannte Parts; Breakdowns erkennbar ruhig; Hintergrund perfektes Schwarz; kein Typo/QZB-Look.
+Regressionstest Analyse: `node tools/analysis-harness.mjs --file prototypes/phase2.html`. Echte Tracks: `tools/analysis-batch.mjs` bzw. `docs/EVAL.md`. Audio-Dateien von Thomas nie committen.
+Offen: (1.5) Kick-Erkennung bei schwerem Low-End (QZB-Tracks), langer Lock bei Intros – Thomas liefert weitere Tracks. (2.5) Editor + Randomizer-Qualitäts-Check + Preset-Speicher. Echte fps auf Thomas' GPU messen.
