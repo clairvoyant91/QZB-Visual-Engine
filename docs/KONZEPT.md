@@ -1,6 +1,6 @@
 # QZB Visual Engine – Konzept & Leitfaden
 
-Stand: 25.11.2026 · Status: Phase 1 umgesetzt (synthetisch validiert), Test mit echten Tracks offen
+Stand: 25.11.2026 · Status: Phase 2 (Engine-Kern) umgesetzt, Analyse-Nachschärfung (Phase 1.5) parallel
 
 ## 0. Kurzfassung
 
@@ -102,51 +102,43 @@ clock:       bpm, beatPhase (0–1), barPhase (0–1), phrasePhase (0–1), beat
 
 ---
 
-## 3. Render-Engine
+## 3. Render-Engine (seit Phase 2: «modernes MilkDrop»)
 
-### 3.1 Layer
-1. **Feedback / Warp** – Kern von MilkDrop: letzter Frame wird über ein Bewegungsfeld verzerrt und ausgeblendet. Modernisiert mit Curl-Noise-Flowfields und SDF-abgeleiteten Bewegungsfeldern.
-2. **GPU-Partikel** – 1–4 Mio. via Compute-Shader, Attraktion/Repulsion an SDF-Formen, Curl-Noise.
-3. **Raymarched SDF-Szenen** – Tunnel, brutalistische Strukturen, Monolithe.
-4. **Kinetische Typo** – MSDF-Fonts (QZB, Tracktitel), Glitch/Zerfall/Rekonstruktion.
-5. **Post** – Bloom, chromatische Aberration, Grain, Datamosh-Feedback, LUTs.
+**Entscheid:** eigene WebGPU-Engine statt TouchDesigner/Notch/Butterchurn. Gründe: direkte Kopplung an Analyse und Feature-Bus (latenzfreie Raster-Quellen), Presets als JSON (Editor + Randomizer), volle Kontrolle über Latenz und Look. Einschätzung: TouchDesigner wäre schneller für Einzel-Looks, aber Presets/Randomizing/Analyse-Kopplung müssten dort nachgebaut werden.
 
-### 3.2 Ästhetik-Leitlinie
-Dunkel, minimalistisch, underground, typografisch präzise. Reduzierte Paletten (Schwarz/Weiss + max. 1 Akzentfarbe pro Szene), harte Kontraste, Negativraum. Strobing dosiert und an Struktur gebunden.
+### 3.1 Pass-Graph pro Frame
+1. **Partikel** (Compute, 2^18 Standard, bis 2^20): Kräfte = Zielform (Ring/Linie/Gitter/Lissajous) + Curl-Noise + Burst (Kick) + Scherung (Snare) + Bass-Wobble.
+2. **Inject** (additiv, rgba16f): Partikel als Punkte + **Bass-Ribbon** (Oszilloskop der Bass-Bewegung als Ring/Linie/Lissajous).
+3. **SDF-Raymarching** (½ Auflösung): Szenen Ring-Tunnel, Monolithen, Gitter, IFS-Fraktal. Nur Kanten/Glanz (Flächenhelligkeit würde im Feedback aufsummieren).
+4. **Feedback-Warp** (Kern von MilkDrop): Operator-Stack Kaleidoskop → Spiegel → Rotation/Wirbel → Zoom/Tunnel → Radialwelle → Curl-Flow → Glitch-Bänder; Blur/Sharpen, Farbdrehung, Decay, weiche Begrenzung.
+5. **Bloom** (¼ Auflösung) → **Composite**: Luminanz → Tonemapping → Kontrast → **Palette als Gradient-Map** (8 dunkle Paletten), Invert/Flash, Slice-Glitch, Chroma, Vignette, Scanlines, Grain.
 
----
+### 3.2 Parameter-Schema
+~57 Parameter (`PARAMS` in `prototypes/phase2.html`): `[id, min, max, default, Randomizer-Bereich, diskret]`. Reihenfolge = GPU-Uniform-Index; die WGSL-Konstanten werden daraus generiert. Basis für Editor (UI automatisch aus dem Schema) und Randomizer.
 
-## 4. Modulations-Matrix & Animation
+## 4. Modulations-Matrix, Presets, Director (seit Phase 2)
 
-### 4.1 Matrix
-Jeder Visual-Parameter kann von jedem Feature moduliert werden (Ableton/Bitwig-Modulator-Prinzip). Pro Verbindung:
-- Kurve (linear, exp, log, S-Kurve)
-- Smoothing (Attack/Release)
-- Quantisierung aufs Beat-Raster (1/16, 1/8, 1/4, Bar, Phrase)
-- Event-getriggerte Hüllkurven (ADSR)
-- Springs (physikalische Federn) statt fixem Easing → organisches Nachschwingen
+### 4.1 Quellen (alle 0..1 bzw. bipolar)
+- **Analyse:** sub, kickLvl, snareLvl, mids, hats, rms, harm (HPSS-Bassbewegung), **bassLfo/bassLfoBi** (Bass-LFO als Phase im Raster, latenzfrei; Korrelation mit echtem LFO 0.96–0.97 im Test), energy, width, bright.
+- **Ereignis-Hüllkurven** (exp. Abklingen, pro Route einstellbar): kick, snare (Backbeat), breakSnare, hat, bass, hit, fill, drop, phrase.
+- **Raster (latenzfrei aus der Clock):** beat, beatBi, bar, barBi, phrasePos, **grid** (Puls auf jedem Beat), **back** (Puls auf Backbeat, Halftime-bewusst), **one** (Puls auf der 1).
+- **Zustand:** sDrop, sBreak, sBuild (weich), buildProg, halftime. **Zufall:** rndBar, rndPhrase.
 
-### 4.2 Mapping-Startpunkte
+### 4.2 Preset-Format (JSON)
+```json
+{ "name": "Ember Swarm", "tags": ["drop"],
+  "base": { "pt.amount": 1.3, "fb.decay": 0.94, "co.palette": 1 },
+  "mods": [["kick", "pt.burst", 6], ["snare", "co.invert", 0.7, { "st": "sDrop", "d": 0.05 }], ["bassLfoBi", "pt.wobble", 2.2]] }
+```
+Route = `[Quelle, Ziel, Betrag, {d: Abklingzeit s, c: Kurve lin|sq|sqrt|inv|bi, sm: Glättung s, st: Zustands-Gate}]`. Wert = base + Σ Betrag · Kurve(Quelle), geklemmt auf Schema-Bereich.
 
-| Quelle | Visuelle Reaktion |
-|---|---|
-| Kick | Kamera-Impuls, Feedback-Zoom |
-| Snare (2 + 4) | Harter Cut, Shatter, Typo-Glitch, Frame-Invert |
-| Break-Snare | Kleinere Glitches, Detail-Splitter |
-| Sub | Displacement, Vignette-Atmen, langsamer Warp |
-| Reese-Wobble | Turbulenz, Chroma-Split |
-| Hats / Breaks | Partikel-Emission, Feinstruktur |
-| Breakdown | Ruhig, atmosphärisch, wenig Strobe |
-| Build-up | Intensität und Tempo steigen, Bild «zieht sich zusammen» |
-| Drop | Szenenwechsel exakt auf der 1 |
-| Halftime | Bewegungs-Tempo halbieren |
+### 4.3 Director
+- `drop` → Schnitt auf das nächste Drop-Preset (sofort, auf der 1) · `breakdownStart` → Morph über 8 Beats · `buildStart` → 4 Beats · `phraseStart` ≥ 16 Takte im Drop → nächstes Drop-Preset, 4 Beats.
+- Morph = Interpolation der fertig modulierten Parameter beider Presets (Smoothstep), diskrete Parameter wechseln bei 50 %. Das Feedback-Feld läuft durch → Übergänge wie bei MilkDrop.
+- Manuell: ←/→, 1–8, A (Director an/aus).
 
-### 4.3 Presets & Director
-- Preset = JSON (Szenengraph + Matrix + Parameter).
-- Morphing zwischen Presets auf Phrasengrenzen (taktgenau statt zeitbasiert wie bei MilkDrop).
-- «Director»/Autopilot: wählt Szenen anhand von Struktur (Breakdown/Build/Drop) und Energie; manuell übersteuerbar.
-
----
+### 4.4 Randomizer (erste Version)
+Basiswerte aus den Randomizer-Bereichen des Schemas (35 % bleiben Default), mindestens ein Generator dominant, 3–8 Routen aus einem kuratierten Pool musikalisch sinnvoller Paarungen; ruhige Zustände ohne harte Hit-Routen. Offen: Qualitäts-Check (zu dunkel/zu hell) und Bewertung/Speichern.
 
 ## 5. Output & Steuerung
 
@@ -165,7 +157,8 @@ Jeder Visual-Parameter kann von jedem Feature moduliert werden (Ableton/Bitwig-M
 |---|---|---|
 | **0** ✅ | Browser-Prototyp: Live-Input, Bänder, Onsets, BPM/Phase, Debug-Overlay, erster Feedback/Warp-Layer | Single-File-HTML |
 | **1** ✅ | Analyse robust: Kick/Snare-Klassifikation, Phrasen, Halftime; Evaluation gegen MIDI-Ground-Truth | Messbare Erkennungsqualität |
-| **2** | Render-Engine: Feedback, Partikel, SDF, Typo, Post; Modulations-Matrix; Preset-Format | Erste Show-taugliche Szenen |
+| **2** ✅ Kern | Render-Engine: Feedback, Partikel, SDF, Bass-Ribbon, Post; Modulations-Matrix; Preset-Format; Director; Randomizer v1 (Typo gestrichen) | Erste Show-taugliche Szenen |
+| **2.5** | Editor (Farben, Presets, Routen – UI aus dem Schema), Randomizer mit Qualitäts-Check und Favoriten, Preset-Speicher | Eigene Presets ohne Code |
 | **3** | Desktop-Wrapper: Spout/NDI, OSC, MIDI, Link | Resolume-Integration |
 | **4** | Director, Preset-Bibliothek, Show-UI | Live-Einsatz |
 | **5** | Optional: ML-Klassifikator, nativer Port (Rust/wgpu) | Performance / Robustheit |
@@ -185,6 +178,12 @@ Jeder Visual-Parameter kann von jedem Feature moduliert werden (Ableton/Bitwig-M
 ## 8. Status-Log
 
 - 25.11.2026 – Konzept erstellt.
+- 25.11.2026 – **Phase 2 (Engine-Kern) umgesetzt** (`prototypes/phase2.html`).
+  - Entscheid: eigene WebGPU-Engine als modernes MilkDrop (siehe 3/4). Typo-/QZB-Look gestrichen (Wunsch Thomas): generierte, düstere Visuals.
+  - 8 Presets (5 Drop, 2 Breakdown, 1 Build), Director, Randomizer v1 (Taste X), `#lite`-Modus für schwächere Rechner.
+  - Feature-Bus erweitert: `bassLfo` (Phase des Bass-LFOs im Raster aus HPSS, I/Q-Projektion, HPSS-Verzögerung kompensiert) – Korrelation mit echtem LFO 0.96–0.97 (Standard/Halftime/Tempo).
+  - Getestet nur mit Software-WebGPU (SwiftShader): alle Passes kompilieren, keine NaN, Looks per GPU-Readback geprüft. unklar: echte fps auf Thomas' GPU (Ziel 60 fps 1080p).
+  - Phase 1.5 (Analyse an echten Tracks): Batch-Tool `tools/analysis-batch.mjs` + HTML-Report. Erste 4 Tracks (2× QZB, 2× Simula): Simula sehr sauber (Phasenfehler Median 1.8–4.3 ms, Vorhersagen 82–95 % bestätigt). QZB-Tracks: Snares sauber im Raster, aber nur ~10 % der erkannten Kicks liegen im Raster (Streuung 36–46 ms) → Kick-Erkennung bei schwerem Low-End nachschärfen; «Dreams To Dust» lockt erst nach 45 s.
 - 25.11.2026 – **Phase 1 umgesetzt** (`prototypes/phase1.html`, Harness v2 `tools/analysis-harness.mjs`, Anleitung `docs/EVAL.md`).
   - Neu: Szenario-Generator (Standard, Halftime, Amen, Liquid, Neuro mit Bass-Stabs, Tempo-Sprung 172→176) mit Ground Truth; WAV+MIDI-Import für eigene Ableton-Exporte; HPSS-Wobble; Pattern-Memory → Downbeat/Halftime/Prior/Vorhersage/Fill; Bass-Stab-Event; schnelles Neu-Einrasten bei Tempowechsel; PLL-Frequenzkorrektur nur bei engen Treffern im Drop.
   - Suite @48 kHz, 2 Loops (F1 in %, Latenz Ø ms Kick/Snare): Standard Kick 100 / Snare 98 / Hats 98, Phase 1.1 ms, Latenz 12/14, Fills 2/2, Wobble 100 % · Halftime: erkannt 88 %, nie fälschlich, Snare main 85 % · Amen: Kick 97, Snare 95 · Liquid: Kick 96, Snare 100, Hats 72 (Hats im Snare-Tail), Fills 0/2 · Neuro: Kick 78, Hats 86, Phase 4 ms, Wobble 0 % · Tempo-Sprung: Neu-Einrasten ≈ 2 s (vorher 6–8 s). 44.1 kHz und Rauschen −30 dB: gleichwertig.

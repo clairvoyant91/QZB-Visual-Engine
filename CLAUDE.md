@@ -26,6 +26,7 @@ Ein MilkDrop-artiger, aber visuell zeitgemässer Visualizer, der auf DnB (170–
 - Am Ende jeder grösseren Session: kurzer Status (was steht, was offen ist, nächster Schritt) und Eintrag im Status-Log von `docs/KONZEPT.md`.
 
 ## Aktueller Stand
-Phase 1 umgesetzt: `prototypes/phase1.html` (Phase 0 + HPSS-Wobble, Pattern-Memory → Downbeat/Halftime/Prior/Grid-Vorhersage/Fill, Bass-Stab-Event, schnelles Neu-Einrasten bei Tempowechsel, Szenario-Auswahl). `prototypes/phase0.html` bleibt als Referenz unverändert.
-Regressionstest: `node tools/analysis-harness.mjs` (Szenario-Suite) – nach jeder Änderung an Analyse/DSP laufen lassen und mit dem Status-Log in `docs/KONZEPT.md` vergleichen. Eigene Tracks: `docs/EVAL.md`.
-Nächster Schritt: Thomas exportiert QZB-Tracks (WAV + Drum-MIDI) → Harness → Klassifikator/Schwellen nachjustieren. Danach Phase 2 (Render-Engine: Partikel, SDF, Typo, Modulations-Matrix, Preset-Format) als `prototypes/phase2.html`.
+Phase 2 (Engine-Kern) umgesetzt: `prototypes/phase2.html` – WebGPU «modernes MilkDrop» (Partikel-Compute, Bass-Ribbon, SDF, Feedback-Warp-Operatoren, Bloom, Paletten-Composite), Parameter-Schema `PARAMS`, Modulations-Matrix (`Sources`, `PresetInst`), `Director`, `randomPreset`. Analyse wie Phase 1 + `bassLfo` (Bass-LFO-Phase im Raster). Phase 0/1 bleiben als Referenz.
+Kein Typo/QZB-Look: generierte, düstere Visuals (Wunsch Thomas). Langfristig: Editor (Farben/Presets) und Randomizer.
+Regressionstest Analyse: `node tools/analysis-harness.mjs --file prototypes/phase2.html`. Echte Tracks: `tools/analysis-batch.mjs` (ohne MIDI) bzw. `docs/EVAL.md` (mit MIDI). Audio-Dateien von Thomas nie committen.
+Offen: (1.5) Kick-Erkennung bei schwerem Low-End (QZB-Tracks: Kicks kaum im Raster), langer Lock bei Intros. (2.5) Editor + Randomizer-Qualitäts-Check + Preset-Speicher. Echte fps auf Thomas' GPU messen.

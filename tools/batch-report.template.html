@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QZB Analyse-Report</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono&display=swap">
+<style>
+/* VOICE: Messprotokoll, nüchtern, nachts.
+   IDEA: Mischpult-Spurenansicht – jede Spur eine Zeile über die Tracklänge.
+   PICTURE: Zeitleisten pro Track (Struktur, Kick/Snare, Bass, Phasenfehler).
+   COLOUR and TYPE: Schwarz, Weiss, Signalrot; Inter + JetBrains Mono für Zahlen.
+   LAYOUT: Track untereinander, Kennzahlen oben, Spuren darunter, volle Breite. */
+:root{color-scheme:dark;--bg:#050505;--ink:#e9e9e6;--dim:#8a8a85;--line:#262624;--acc:#ff2e1f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,44px) max(4vw,14px)}
+h1{font-size:clamp(26px,4vw,40px);line-height:1.05;margin:0 0 8px;text-wrap:balance}
+.lead{color:var(--dim);max-width:70ch;margin:0}
+.track{border-top:1px solid var(--line);padding-top:22px;margin-top:26px}
+.track h2{font-size:20px;margin:0 0 10px}
+.kpi{display:flex;flex-wrap:wrap;gap:8px 22px;font:13px "JetBrains Mono",ui-monospace,monospace;color:var(--dim);margin-bottom:14px}
+.kpi b{color:var(--ink);font-weight:400}.kpi b.bad{color:var(--acc)}
+.fig{position:relative;height:250px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--dim);margin:10px 0 0}
+.legend i{display:inline-block;width:10px;height:10px;margin-right:6px;vertical-align:-1px}
+.segs{font:12px "JetBrains Mono",ui-monospace,monospace;color:var(--dim);margin-top:10px;overflow-wrap:anywhere}
+small.note{display:block;color:var(--dim);margin-top:28px;font-size:13px;max-width:80ch}
+</style>
+</head>
+<body>
+<div class="band">
+  <h1>Analyse-Report · Phase 1</h1>
+  <p class="lead">Was die Engine pro Track erkennt – zum Querhören. Struktur, Kick/Snare-Treffer, Bass-Bewegung und Raster-Stabilität über die ganze Länge. Ohne Ground Truth: Die Trefferquote der Vorhersagen ist der Selbsttest.</p>
+  <div id="tracks"></div>
+  <div class="legend">
+    <span><i style="background:#ff2e1f"></i>Drop</span><span><i style="background:#3a3a37"></i>Breakdown</span><span><i style="background:#9a9a94"></i>Build</span>
+    <span><i style="background:repeating-linear-gradient(45deg,#e9e9e6 0 2px,transparent 2px 5px)"></i>Halftime</span>
+    <span><i style="background:#ff2e1f"></i>Kick</span><span><i style="background:#e9e9e6"></i>Snare</span><span><i style="background:#666"></i>Break-Snare / Bass-Stab</span>
+  </div>
+  <small class="note">Phasenfehler = mittlerer Abstand erkannter Treffer zum PLL-Raster (gleitend). Vorhersage-Quote = Anteil der vorab gesendeten Treffer, die der echte Onset bestätigt hat. Zeiten in mm:ss ab Trackbeginn.</small>
+</div>
+<script>
+{
+const DATA = /*__DATA__*/[];
+const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const ST = { D: '#ff2e1f', B: '#3a3a37', U: '#9a9a94', I: '#111' };
+const root = document.getElementById('tracks');
+root.innerHTML = DATA.map((r, i) => `
+  <section class="track">
+    <h2>${esc(r.name.replace(/\.(wav|mp3|flac)$/i, '').replace(/_/g, ' '))}</h2>
+    <div class="kpi">
+      <span>Dauer <b>${mmss(r.dur)}</b></span>
+      <span>BPM <b>${r.bpmMed.toFixed(2)}</b></span>
+      <span>Lock nach <b class="${r.lockS > 20 ? 'bad' : ''}">${r.lockS.toFixed(1)} s</b></span>
+      <span>Phasenfehler Median <b class="${r.phaseMed > 4 ? 'bad' : ''}">${r.phaseMed.toFixed(1)} ms</b></span>
+      <span>Vorhersagen bestätigt <b class="${r.pred.rate < 0.85 ? 'bad' : ''}">${Math.round(r.pred.rate * 100)} %</b> (${r.pred.sent})</span>
+      <span>Kick im Raster <b class="${(r.bias.kick?.n || 0) < r.counts.kick * 0.4 ? 'bad' : ''}">${r.bias.kick ? r.bias.kick.n : 0}/${r.counts.kick}</b></span>
+      <span>Halftime im Drop <b>${Math.round(r.htShare * 100)} %</b></span>
+    </div>
+    <div class="fig"><svg id="f${i}" role="img" aria-label="Zeitleiste ${esc(r.name)}"></svg></div>
+    <div class="segs">${r.segs.map(s => `${esc(s.state)} ${mmss(s.t0)}`).join(' → ')}</div>
+  </section>`).join('');
+
+function draw(svg, r) {
+  const W = svg.clientWidth, H = svg.clientHeight, L = 70, R = 8, X = t => L + t / r.dur * (W - L - R);
+  const lanes = [['Struktur', 8, 22], ['Kick', 38, 18], ['Snare', 62, 18], ['Bass', 92, 52], ['Phase', 158, 52]];
+  let o = '';
+  for (const [n, y, h] of lanes) o += `<text x="0" y="${y + h / 2 + 4}" fill="#8a8a85" font-size="11">${n}</text><rect x="${L}" y="${y}" width="${W - L - R}" height="${h}" fill="#0d0d0c"/>`;
+  // Struktur + Halftime
+  const S = r.samples;
+  for (let k = 0; k < S.length; k++) {
+    const a = S[k], b = S[k + 1] || { t: r.dur }, x = X(a.t), w = Math.max(0.6, X(b.t) - x);
+    o += `<rect x="${x}" y="8" width="${w}" height="22" fill="${ST[a.st] || '#111'}"/>`;
+    if (a.ht) o += `<rect x="${x}" y="8" width="${w}" height="22" fill="url(#ht)"/>`;
+  }
+  // Events
+  for (const e of r.events) {
+    const x = X(e.t).toFixed(1);
+    if (e.type === 'kick') o += `<rect x="${x}" y="40" width="1" height="14" fill="#ff2e1f" opacity="${e.p ? 0.45 : 0.9}"/>`;
+    else if (e.type === 'snare') o += `<rect x="${x}" y="64" width="1" height="14" fill="#e9e9e6" opacity="${e.p ? 0.45 : 0.9}"/>`;
+    else if (e.type === 'breakSnare') o += `<rect x="${x}" y="68" width="1" height="7" fill="#666"/>`;
+    else if (e.type === 'bass') o += `<rect x="${x}" y="44" width="1" height="7" fill="#666"/>`;
+    else if (e.type === 'fill') o += `<rect x="${x}" y="58" width="2" height="24" fill="#ff2e1f"/>`;
+  }
+  // Bass: Sub (Fläche) + harmonische Bewegung (Linie)
+  const line = (key, y0, h, max) => S.map((s, k) => `${k ? 'L' : 'M'}${X(s.t).toFixed(1)},${(y0 + h - Math.min(1, s[key] / max) * h).toFixed(1)}`).join('');
+  o += `<path d="${line('sub', 92, 52, 1)}L${X(r.dur)},144L${L},144Z" fill="#ff2e1f" opacity=".22"/>`;
+  o += `<path d="${line('harm', 92, 52, 1)}" fill="none" stroke="#e9e9e6" stroke-width="1"/>`;
+  // Phasenfehler 0–20 ms
+  o += `<path d="${line('ph', 158, 52, 20)}" fill="none" stroke="#ff2e1f" stroke-width="1"/>`;
+  o += `<line x1="${L}" x2="${W - R}" y1="${158 + 52 - 5 / 20 * 52}" y2="${158 + 52 - 5 / 20 * 52}" stroke="#444" stroke-dasharray="3 3"/><text x="${W - R - 40}" y="${158 + 52 - 5 / 20 * 52 - 3}" fill="#8a8a85" font-size="10">5 ms</text>`;
+  // Zeitachse
+  const step = W < 520 ? 60 : 30;
+  for (let t = 0; t <= r.dur; t += step) o += `<line x1="${X(t)}" x2="${X(t)}" y1="8" y2="214" stroke="#ffffff10"/><text x="${X(t) + 2}" y="232" fill="#8a8a85" font-size="11">${mmss(t)}</text>`;
+  svg.innerHTML = `<defs><pattern id="ht" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2" height="5" fill="#e9e9e6" opacity=".8"/></pattern></defs>` + o;
+}
+const figs = DATA.map((r, i) => [document.getElementById('f' + i), r]);
+const redraw = () => figs.forEach(([s, r]) => draw(s, r));
+const ro = new ResizeObserver(redraw); figs.forEach(([s]) => ro.observe(s));
+}
+</script>
+</body>
+</html>
