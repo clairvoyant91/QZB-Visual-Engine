@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>QZB Visual Engine P2.1</title>
+<title>QZB Visual Engine P2.2</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&family=JetBrains+Mono&display=swap">
 <style>
@@ -47,7 +47,7 @@ button.primary{border-color:var(--acc)}
 <div id="start">
   <div class="box">
     <h1>QZB Visual Engine</h1>
-    <p>Phase 2.1 · analog, grimey, flächig – Felder, Stempel, Bass-Tonhöhe</p>
+    <p>Phase 2.2 · Snare/Kick/Hat-Erkennung v2, Akzent-Layer</p>
     <div class="btns">
       <button id="bLive" class="primary">Live-Input (Interface / Mikrofon)</button>
       <button id="bFile">Audio-Datei laden</button>
@@ -65,6 +65,7 @@ button.primary{border-color:var(--acc)}
   <button id="hAuto">Director</button>
   <button id="hRnd">Zufall</button>
   <label class="int">Intensity <input id="int" type="range" min="0.25" max="4" step="0.05" value="1"> <span id="intV">1.00</span></label>
+  <label class="int">Akzent <input id="acc" type="range" min="0" max="2" step="0.05" value="1"> <span id="accV">1.00</span></label>
   <button id="hHelp">?</button>
   <button id="hDbg">Overlay</button>
   <button id="hTap">Tap</button>
@@ -83,6 +84,8 @@ button.primary{border-color:var(--acc)}
   <p><b>Zeitleiste</b> – letzte 2 Takte. Volle Striche = erkannt, hohle = vorhergesagt. BASS: graue Striche = Bass-Stabs, rote Marken mit Note = Notenwechsel. MIDS: harmonische Einsätze (Stabs, Chords, Vocals).</p>
   <h2>Tasten</h2>
   <p>← → / 1–9 Preset · A Director · X Zufalls-Preset · − / + Intensity · D Overlay · H Hilfe · T Tap · R Downbeat · [ ] Phase · F Vollbild · Esc Quelle</p>
+  <h2>Regler</h2>
+  <p><b>Intensity</b> hebt die Helligkeit der Elemente, Schwarz bleibt schwarz. <b>Akzent</b> skaliert den globalen Akzent-Layer, der in jedem Preset wirkt: Snare auf 2/4 (Halftime 3) = Belichtungs-Punch, Bildruck, Tear, leichte Farbtrennung; Kick = Zoom-Stoss; Bass-LFO = Kamera-Schwung. Die Snare-Akzente kommen auch dann, wenn ein einzelner Treffer nicht erkannt wird, solange das gelernte Pattern dort sicher eine Snare kennt.</p>
 </div>
 
 <!-- ============================================================
@@ -133,7 +136,10 @@ const CONFIG = {
   // Kick ohne Click (f4 ≤ bassMaxClick) und leise (f3 < bassMaxRel) → Event 'bass' (Bass-Stab)
   // Kick-Score z = wBC·f1 + wKS·f0 − bias (> 0 → Kick). Kicks haben viel Body und wenig Crack.
   // Einschätzung: auf das Testsignal kalibriert – in Phase 1 an echten Tracks nachjustieren.
-  classify: { wBC: 1.0, wKS: 0.3, bias: 8, priorDb: 4, minRelDb: -19, hatMaxCrackHat: -8, bassMaxClick: -28, bassMaxRel: -10 },
+  // ghostDb: Snare-Gewicht im Pattern = 1 bis 3 dB unter der lautesten Snare, 0 ab ghostDb darunter (Ghost)
+  classify: { wBC: 1.0, wKS: 0.3, bias: 8, priorDb: 4, ghostDb: 12, minRelDb: -19, hatMaxCrackHat: -8, bassMaxClick: -28, bassMaxRel: -10,
+    // v2: Fingerabdrücke pro Track (gelernt auf 1 = Kick, 2/4 = Snare mit Körper, übrige 16tel ohne Körper = Hat)
+    tpl: { minBars: 4, stableBars: 8, minN: 8, rate: 0.04, minSd: 4, snareMinBody: -18, hatMaxBody: -20, priorOne: 2, priorBack: 2.5, priorOff: 0.5, hatExtraDb: 6, oneMinLow: -30, oneMinClick: -22 } },
   pattern: { alpha: 0.5, confirmBars: 1 },           // Pattern-Memory: EMA pro Takt, Downbeat/Halftime-Wechsel nach n Takten
   predict: { enabled: true, minProb: 0.8, minBars: 4, minConf: 0.6, leadMs: 16, matchMs: 35, skipPhraseEnd: true, maxPhaseErrMs: 6, hats: true, minProbHat: 0.85 },
   fill: { minCount: 6, ratio: 2, extra: 1 },           // Fill = Drum-Treffer in 2 Beats ≥ max(minCount, ratio·Ø_halbtakt + extra)
@@ -151,6 +157,13 @@ const CONFIG = {
   director: {
     breakdownMode: 'calm',   // 'calm' = Preset bleibt und beruhigt sich (calm-Block) · 'switch' = eigenes Breakdown-Preset
     calmDamp: 0.85,          // Breakdown: harte Hits/Raster-Pulse auf 15 % dämpfen (pro Preset: calmDamp)
+    accentAmount: 1,         // Master-Akzent (HUD-Regler «Akzent»): 0 = aus, 2 = doppelt
+    // Globaler Akzent-Layer, in jedem Preset aktiv (pro Preset: accent 0…2). Keine Flashes – Punch, Ruck, Tear, Kamera-Schwung.
+    accents: [
+      ['backSnare', 'co.exposure', 0.7], ['backSnare', 'co.weave', 0.004, { d: 0.06 }], ['backSnare', 'fd.tear', 0.35], ['backSnare', 'co.chroma', 0.006],
+      ['oneKick', 'fb.zoom', 0.012], ['kick', 'co.exposure', 0.3], ['kick', 'sd.pulse', 0.4],
+      ['bassLfoBi', 'ly.x', 0.04, { sm: 0.05 }], ['bassLfo', 'fb.flow', 0.0015], ['bassNote', 'co.palShift', 0.05],
+    ],
   },
   engine: {
     particles: 262144,     // GPU-Partikel (2^18). RTX-Klasse: 1048576 möglich
@@ -361,6 +374,8 @@ class Analyzer {
     this.level = new Float32Array(this.nb); this.d = new Float32Array(this.nb);
     this.det = { drum: this._mkDet(cfg.onset.refractoryMs.drum), hat: this._mkDet(cfg.onset.refractoryMs.hat) };
     this.pending = null; this.hatQ = [];
+    const mkT = () => ({ n: 0, mu: new Float32Array(5).fill(-20), v: new Float32Array(5).fill(100) });
+    this.tpl = { K: mkT(), S: mkT(), H: mkT() };
     // Tempo
     const N = Math.ceil(cfg.tempo.windowSec * this.rate);
     this.osf = new Float32Array(N); this.osfDrum = new Float32Array(N); this.osfPos = 0; this.osfCount = 0;
@@ -544,21 +559,58 @@ class Analyzer {
     if (f[2] < C.hatMaxCrackHat && f[1] < C.bias) {                  // Energie über 8 kHz dominiert → Hat
       const n = near(); release(); if (!n.length) this._emitHat(p.t, p.s); return;
     }
-    near().forEach(h => h.off = true);
-    let z = C.wBC * f[1] + C.wKS * f[0] - C.bias;
-    let main = false, err = 1;
+    // ---- Klassifikation v2: Track-Fingerabdrücke + DnB-Grammatik ----
+    const x = this._riseProfile(p), T = C.tpl;
+    let main = false, err = 1, isOne = false, isBack = false, onGrid = false, sl16 = -1;
     if (this.locked) {
       const pos = this.beatPos(p.t); err = pos - Math.round(pos);
-      // Gelernter Pattern-Prior: P(Kick) − P(Snare) auf diesem 16tel
-      const s16 = pos * 4, e16 = s16 - Math.round(s16);
-      if (Math.abs(e16) < 0.35 && this.pat.bars >= 2) {
-        const sl = ((Math.round(s16) % 16) + 16) % 16;
-        z += C.priorDb * Math.min(1, this.conf) * (this.pat.K[sl] - this.pat.S[sl]);
-      }
-      const rel = (((Math.round(s16) - 4 * this.down) % 16) + 16) % 16;
-      main = Math.abs(e16) < 0.35 && (this.halftime ? rel === 8 : (rel === 4 || rel === 12));
+      const s16 = pos * 4, e16 = s16 - Math.round(s16); onGrid = Math.abs(e16) < 0.35;
+      sl16 = ((Math.round(s16) % 16) + 16) % 16;
+      const relSl = (((Math.round(s16) - 4 * this.down) % 16) + 16) % 16;
+      isOne = onGrid && relSl === 0; isBack = onGrid && (this.halftime ? relSl === 8 : (relSl === 4 || relSl === 12));
+      main = isBack;
     }
-    const type = z > 0 ? 'kick' : 'snare';
+    // Profile lernen: nur im laufenden Drop mit stabilem Raster
+    const learn = this.locked && this.state === 'DROP' && this.pat.bars >= T.minBars && this.conf > 0.5 && this.t - (this.downChangedT ?? -1e9) > T.stableBars * 4 * this.P;
+    if (learn && isOne) this._tplAdd('K', x);
+    else if (learn && isBack && x[2] > T.snareMinBody) this._tplAdd('S', x);
+    else if (learn && onGrid && !isOne && !isBack && x[2] < T.hatMaxBody && x[0] < T.hatMaxBody) this._tplAdd('H', x);
+    let cls;
+    const tp = this.tpl, ready = tp.K.n >= T.minN && tp.S.n >= T.minN;
+    if (ready) {
+      // Abstand zu jedem Profil (normiert mit Streuung + Mindeststreuung) + Grammatik-Prior + gelerntes Pattern
+      const sc = {};
+      for (const c of ['K', 'S', 'H']) { if (tp[c].n < T.minN) continue; sc[c] = -this._tplDist(c, x); }
+      if (this.locked && onGrid) {
+        if (isOne) { sc.K += T.priorOne; sc.S -= 1; }
+        else if (isBack) { sc.S += T.priorBack; sc.K -= 1; if (sc.H !== undefined) sc.H -= T.priorBack; }
+        else if (sc.H !== undefined) sc.H += T.priorOff;
+        if (this.pat.bars >= 2) { sc.K += C.priorDb * 0.25 * this.pat.K[sl16]; sc.S += C.priorDb * 0.25 * this.pat.S[sl16]; }
+      }
+      cls = Object.keys(sc).reduce((a, b) => sc[a] >= sc[b] ? a : b);
+    } else {
+      // Fallback bis die Profile stehen: Regeln, Snare braucht Körper
+      if (f[2] < C.hatMaxCrackHat && f[1] < C.bias) cls = 'H';
+      else if (x[2] < T.hatMaxBody && x[0] < T.hatMaxBody && !isOne) cls = 'H';
+      else {
+        let z = C.wBC * f[1] + C.wKS * f[0] - C.bias;
+        if (this.locked && onGrid) { if (isOne) z += C.priorDb; if (isBack) z -= C.priorDb; if (this.pat.bars >= 2) z += C.priorDb * Math.min(1, this.conf) * (this.pat.K[sl16] - this.pat.S[sl16]); }
+        cls = z > 0 ? 'K' : 'S';
+      }
+    }
+    // Harte DnB-Grammatik im laufenden Drop (wenn das Spektrum allein nicht trennt, z. B. Snare fast nur Crack):
+    // Drum-Treffer auf 2/4 (Halftime 3) = Snare; auf der 1 = Kick, sofern Low-End oder Click messbar ist.
+    if (this.locked && this.state === 'DROP' && this.pat.bars >= T.minBars) {
+      if (isBack && cls !== 'S' && !(cls === 'K' && x[0] > x[2] + 6)) cls = 'S';
+      else if (isOne && cls === 'H' && (x[0] > T.oneMinLow || x[1] > T.oneMinClick)) cls = 'K';
+    }
+    if (cls === 'H') { const n = near(); release(); if (!n.length) this._emitHat(p.t, p.s); return; }
+    // Gleichzeitiger Hat (DnB: Hats laufen auf Kick/Snare durch): Hat-Band deutlich über dem Profil der Klasse
+    const prof = tp[cls];
+    const hatToo = prof.n >= T.minN ? x[4] - prof.mu[4] > T.hatExtraDb : false;   // mu[4] = typischer Hat-Anstieg dieser Klasse
+    if (hatToo) { const n = near(); release(); if (!n.length) this._emitHat(p.t, p.s); } else near().forEach(h => h.off = true);
+    const z = cls === 'K' ? 1 : -1;
+    const type = cls === 'K' ? 'kick' : 'snare';
     // Leiser Low-End-Transient ohne Click → Bass-Stab (Neuro/Reese), kein Kick
     if (type === 'kick' && f[4] <= C.bassMaxClick && rel < C.bassMaxRel) { release(); this._emit('bass', p.t, p.s, { f }); return; }
     const ev = type === 'snare' && this.locked && !main ? 'breakSnare' : type;
@@ -566,9 +618,15 @@ class Analyzer {
     const pm = this.cfg.predict.matchMs / 1000;
     const pr = this.predicted.find(x => !x.matched && x.fam !== 'hat' && Math.abs(x.t - p.t) < pm && (x.type === 'kick') === (type === 'kick'));
     if (pr) { pr.matched = true; this.predStats.hit++; this.predStats[pr.fam].hit++; }
-    else this._emit(ev, p.t, p.s, { f, z });
+    else this._emit(ev, p.t, p.s, { f, x, z });
     this.recent.push({ t: p.t, type: ev }); this.barDrums++;
-    if (this.locked) this.barEvents.push({ pos: this.beatPos(p.t), type });
+    // Snares nach Lautstärke gewichtet: laute Backbeat-Snare prägt Downbeat/Halftime, leise Ghosts kaum
+    let w = 1;
+    if (type === 'snare') {   // Referenz = laufendes Maximum der Snare-Pegel (fällt langsam ab), Ghost = deutlich leiser
+      this.snRef = Math.max(f[3], (this.snRef ?? f[3]) - 0.02);
+      w = Math.max(0, Math.min(1, (f[3] - this.snRef + C.ghostDb) / (C.ghostDb - 3)));
+    }
+    if (this.locked) this.barEvents.push({ pos: this.beatPos(p.t), type, w });
     if (type === 'kick') this.lastKickT = p.t;
     if (this.locked && Math.abs(err) < this.cfg.phase.window) {
       // PLL 2. Ordnung: Phase + Periode
@@ -580,6 +638,24 @@ class Analyzer {
         const pos = this.beatPos(p.t); this.beat0 = pos; this.t0 = p.t; this.P = P; this.bpm = 60 / P;
       }
     }
+  }
+
+  // Anstieg pro Band relativ zum laufenden Bandmaximum (dB, −40…0): Kick-Körper, Kick-Click, Snare-Körper, Snare-Crack, Hats
+  _riseProfile(p) {
+    const I = this.I, rr = b => Math.max(-40, Math.min(0, 10 * Math.log10(Math.max(1e-14, Math.pow(10, p.mx[b] / 10) - Math.pow(10, p.pre[b] / 10))) - 10 * Math.log10(this.runMax[b])));
+    return [rr(I.kickBody), rr(I.kickClick), rr(I.snareBody), rr(I.snareCrack), rr(I.hats)];
+  }
+  // Form statt Pegel: Körper/Click/Crack relativ zum stärksten dieser vier Bänder (Ghost-Snare = Snare-Form, nur leiser).
+  // Index 4 (Hats) bleibt absolut und fliesst nicht in den Abstand ein – Hats laufen in DnB über alles, das prüft hatToo separat.
+  _shape(x) { const m = Math.max(x[0], x[1], x[2], x[3]); return [x[0] - m, x[1] - m, x[2] - m, x[3] - m, x[4]]; }
+  _tplAdd(c, x) {
+    const t = this.tpl[c], a = Math.max(1 / (t.n + 1), this.cfg.classify.tpl.rate), y = this._shape(x); t.n++;
+    for (let i = 0; i < 5; i++) { const d = y[i] - t.mu[i]; t.mu[i] += a * d; t.v[i] += a * (d * d - t.v[i]); }
+  }
+  _tplDist(c, x) {
+    const t = this.tpl[c], s0 = this.cfg.classify.tpl.minSd ** 2, y = this._shape(x); let d = 0;
+    for (let i = 0; i < 4; i++) d += (y[i] - t.mu[i]) ** 2 / (t.v[i] + s0);
+    return d / 4;
   }
 
   // ---- Grid-Vorhersage: Treffer mit hoher Pattern-Wahrscheinlichkeit vorab senden (Latenz ≈ 0) ----
@@ -628,7 +704,7 @@ class Analyzer {
       const x = (e.pos - absBar * 4) * 4, sl = Math.round(x);
       if (sl < 0 || sl > 15 || Math.abs(x - sl) > 0.35) continue;
       if (e.type === 'hat') { Hh[sl] = 1; continue; }
-      if (e.type === 'kick') K[sl] = 1; else S[sl] = 1;
+      if (e.type === 'kick') K[sl] = 1; else S[sl] = Math.max(S[sl], e.w ?? 1);
       cnt++;
     }
     this.barEvents = this.barEvents.filter(e => e.pos >= (absBar + 1) * 4 - 0.1);
@@ -680,7 +756,7 @@ class Analyzer {
     if (bd === this.downCand && bh === this.downCandHT) this.downCandN++; else { this.downCand = bd; this.downCandHT = bh; this.downCandN = 1; }
     if (this.downCandN >= this.cfg.pattern.confirmBars) {
       const barBefore = Math.floor(this.barPos(t));
-      this.down = bd; this.halftime = bh; this.downCandN = 0;
+      this.down = bd; this.halftime = bh; this.downCandN = 0; this.downChangedT = t;
       this.anchorBar += Math.floor(this.barPos(t)) - barBefore;
       this.lastBar = Math.floor(this.barPos(t));
     }
@@ -900,6 +976,10 @@ class Analyzer {
       beatInBar: (((Math.floor(bp) - this.down) % 4) + 4) % 4,
       barIndex: barIdx, barPhase: barp - barIdx, phraseBar, phrasePhase: (phraseBar + barp - barIdx) / PB,
     };
+    // Sicherheit, dass auf Backbeat / der 1 gerade eine Snare / Kick liegt (gelerntes Pattern, relativ zum Downbeat)
+    const pS = i => this.pat.S[(i + 4 * this.down) % 16], pK = i => this.pat.K[(i + 4 * this.down) % 16];
+    out.clock.backConf = this.state === 'DROP' && this.locked ? (this.halftime ? pS(8) : Math.min(pS(4), pS(12))) : 0;
+    out.clock.oneConf = this.state === 'DROP' && this.locked ? pK(0) : 0;
     out.state = this.state; out.stateT = this.stateT; out.t = t;
     return out;
   }
@@ -930,6 +1010,10 @@ const SCENARIOS = {
     { type: 'drop', bars: 4, pattern: 'liquid', bass: 'liquid' }] },
   neuro: { label: 'Neuro · Bass-Stabs, 1/16-LFO', sections: [
     { type: 'drop', bars: 16, pattern: '2step', bass: 'neuro', wob: 4, fill: true }] },
+  roller: { label: 'Roller · laute 16tel-Hats auf allem', sections: [
+    { type: 'drop', bars: 16, pattern: 'roller', bass: 'reese', wob: 2, fill: true },
+    { type: 'breakdown', bars: 4 },
+    { type: 'drop', bars: 8, pattern: 'roller', bass: 'sub' }] },
   tempo: { label: 'Tempo-Sprung 172 → 176', sections: [
     { type: 'drop', bars: 16, pattern: '2step', bass: 'reese', wob: 2, bpm: 172 },
     { type: 'drop', bars: 16, pattern: '2step', bass: 'reese', wob: 2, bpm: 176 }] },
@@ -973,10 +1057,11 @@ function genTestSignal(sr, opt = {}) {
     }
     truth.events.push({ t, type });
   }
-  function hat(t, g = 1, open = false) {
+  function hat(t, g = 1, open = false, bright = false) {
     const i0 = Math.round(t * sr), n = Math.round((open ? 0.25 : 0.06) * sr); let x1 = 0, x2 = 0;
     for (let i = 0; i < n; i++) {
-      const tt = i / sr, x = rnd() * 2 - 1, y = x - 2 * x1 + x2; x2 = x1; x1 = x;
+      // bright: 1. Differenz → Energie reicht bis 3–8 kHz (wie Snare-Crack) – der kritische Fall
+      const tt = i / sr, x = rnd() * 2 - 1, y = bright ? (x - x1) * 1.4 : x - 2 * x1 + x2; x2 = x1; x1 = x;
       const v = y * 0.22 * Math.exp(-tt / (open ? 0.09 : 0.022)) * g; put(i0 + i, v * 0.9, v * 1.1);
     }
     truth.events.push({ t, type: 'hat' });
@@ -1008,6 +1093,13 @@ function genTestSignal(sr, opt = {}) {
         for (const st of p.K) kick(T(st), st === 0 ? 1 : 0.75);
         for (const st of p.S) sn(st, back.includes(st) ? 1 : 0.6);
         for (let st = 0; st < 16; st += 2) hat(T(st), 0.5, st === 6 && b % 2);
+        break;
+      }
+      case 'roller': {
+        kick(T(0)); kick(T(10)); if (b % 4 === 1) kick(T(6), 0.8);
+        if (s.fill && last) { sn(4, 1); for (let st = 8; st < 16; st++) sn(st, st === 12 ? 1 : 0.45 + 0.05 * (st - 8)); }
+        else { sn(4, 1); sn(12, 1); sn(7, 0.3); if (b % 2) sn(9, 0.25); if (b % 4 === 3) sn(15, 0.3); }
+        for (let st = 0; st < 16; st++) hat(T(st), st % 2 ? 0.95 : 0.55, st === 14 && b % 2 === 1, true);   // alle 16tel, hell, auch auf Kick/Snare
         break;
       }
       case 'liquid': {
@@ -1224,6 +1316,7 @@ const SOURCES = {
   harm: 'Bass-Bewegung (HPSS)', bassLfo: 'Bass-LFO im Raster', bassLfoBi: 'Bass-LFO bipolar', bassPitch: 'Bass-Tonhöhe', energy: 'Energie (lang)', width: 'Stereobreite', bright: 'Helligkeit (Centroid)',
   // Ereignisse (Hüllkurven)
   kick: 'Kick', snare: 'Snare (Backbeat)', breakSnare: 'Break-Snare', hat: 'Hat', bass: 'Bass-Stab (Low-End)', hit: 'Kick oder Snare', fill: 'Fill', drop: 'Drop', phrase: 'Phrasenstart',
+  backSnare: 'Snare auf 2/4 (Treffer oder sicheres Raster)', oneKick: 'Kick (Treffer oder sichere 1)',
   bassNote: 'Bass-Notenwechsel', bassUp: 'Bass-Note höher', bassDown: 'Bass-Note tiefer', stab: 'Mid-Stab (harmonischer Einsatz)',
   // Raster (latenzfrei aus der Clock)
   beat: 'Beat-Rampe', beatBi: 'Beat-Sinus', bar: 'Takt-Rampe', barBi: 'Takt-Sinus', phrasePos: 'Phrasen-Rampe', grid: 'Puls auf jedem Beat', back: 'Puls auf Backbeat', one: 'Puls auf der 1',
@@ -1234,7 +1327,7 @@ const SOURCES = {
 };
 const ENV_DECAY = { kick: 0.16, snare: 0.12, breakSnare: 0.08, hat: 0.05, bass: 0.12, hit: 0.12, fill: 0.8, drop: 1.2, phrase: 0.6, bassNote: 0.35, bassUp: 0.35, bassDown: 0.35, stab: 0.2 };
 // Quellen, die im Breakdown gedämpft werden (harte Hits + Raster-Pulse)
-const REACT_SOURCES = new Set(['kick', 'snare', 'breakSnare', 'hat', 'bass', 'hit', 'fill', 'phrase', 'grid', 'back', 'one', 'stab', 'bassNote', 'bassUp', 'bassDown']);
+const REACT_SOURCES = new Set(['backSnare', 'oneKick', 'kick', 'snare', 'breakSnare', 'hat', 'bass', 'hit', 'fill', 'phrase', 'grid', 'back', 'one', 'stab', 'bassNote', 'bassUp', 'bassDown']);
 // Stempel-Typen (Index im Shader)
 const STAMP_TYPES = { bar: 0, col: 1, frame: 2, cross: 3, block: 4, line: 5, dot: 6 };
 
@@ -1371,6 +1464,9 @@ class Sources {
     v.grid = ok * Math.exp(-sec / 0.12);
     const back = ck.halftime ? ck.beatInBar === 2 : (ck.beatInBar === 1 || ck.beatInBar === 3);
     v.back = ok * (back ? Math.exp(-sec / 0.15) : 0); v.one = ok * (ck.beatInBar === 0 ? Math.exp(-sec / 0.2) : 0);
+    // Akzent-Quellen: erkannte Snare/Kick ODER Raster-Puls, wo das Pattern sicher eine Snare (2/4) bzw. Kick (1) kennt
+    v.backSnare = Math.max(this.env('snare', t, 0.14), v.back * Math.min(1, (ck.backConf || 0) * 1.25));
+    v.oneKick = Math.max(this.env('kick', t, 0.16), v.one * Math.min(1, (ck.oneConf || 0) * 1.25));
     // Zustände weich
     const a = 1 - Math.exp(-dt / (P * 0.75));
     for (const k in this.st) this.st[k] += a * ((bus.state === k ? 1 : 0) - this.st[k]);
@@ -1399,6 +1495,8 @@ class PresetInst {
     this.calm = def.calm ? mk({ ...def.base, ...def.calm }) : null;
     this.build = def.build ? mk({ ...def.base, ...def.build }) : null;
     this.routes = (def.mods || []).map(([s, d, amt, o = {}]) => ({ s, i: PI[d], amt, o, y: 0 })).filter(r => r.i !== undefined);
+    // Globaler Akzent-Layer: in jedem Preset, skaliert mit def.accent (0 = aus) und dem Master-Akzent im UI
+    this.accents = (CONFIG.director.accents || []).map(([s, d, amt, o = {}]) => ({ s, i: PI[d], amt: amt * (def.accent ?? 1), o, y: 0, acc: true })).filter(r => r.i !== undefined);
   }
   eval(src, dt, out, cfg) {
     // Zustands-Varianten: Breakdown → calm, Build → build (gewichtet mit Fortschritt)
@@ -1411,8 +1509,9 @@ class PresetInst {
     }
     // Im Breakdown harte Hits/Raster-Pulse dämpfen (pro Preset überschreibbar: calmDamp)
     const damp = 1 - (this.def.calmDamp ?? cfg.calmDamp) * src.v.sBreak;
-    for (const r of this.routes) {
+    for (const r of this.routes.concat(this.accents)) {
       let x = src.get(r.s, r.o); x = (CURVES[r.o.c] || CURVES.lin)(x);
+      if (r.acc) x *= cfg.accentAmount ?? 1;
       if (r.o.st) x *= src.get(r.o.st);
       if (r.o.sm) { r.y += (1 - Math.exp(-dt / r.o.sm)) * (x - r.y); x = r.y; }
       out[r.i] += r.amt * x * (REACT_SOURCES.has(r.s) ? damp : 1);
@@ -1965,7 +2064,7 @@ class Overlay {
     // ---------- Panel links: Status, Pattern, Visual ----------
     const L = 8, T = 8, PW = Math.min(470, w - 16); panel(L, T, PW, 352);
     let y = T + 8; const x = L + 10;
-    txt(x, y, 'QZB VISUAL ENGINE · P2.1', DIM, 11); y += 20;
+    txt(x, y, 'QZB VISUAL ENGINE · P2.2', DIM, 11); y += 20;
     row(x, y, 'QUELLE', `${s.src} · ${s.engine} · ${Math.round(s.fps)} fps`); y += 16;
     row(x, y, 'TEMPO', `${ck.bpm.toFixed(2)} BPM · ${ck.locked ? 'eingerastet' : 'sucht …'}${ck.halftime ? ' · HALFTIME' : ''}`, ck.locked ? INK : ACC); y += 16;
     row(x, y, 'RASTER', `Takt ${ck.barIndex} · Phrase ${ck.phraseBar + 1}/${an.cfg.structure.phraseBars} · Fehler ${(an.phaseErr * 1000).toFixed(1)} ms`); y += 16;
@@ -2218,6 +2317,9 @@ const selectPreset = d => { manIdx = (manIdx + d + PRESETS.length) % PRESETS.len
 const randomize = () => { const tag = { BREAKDOWN: 'breakdown', BUILD: 'build' }[bus.state] || 'drop'; const p = randomPreset(tag); PRESETS.push(p); manIdx = PRESETS.length - 1; director.auto = false; director.select(p, bpmNow()); console.log('Zufalls-Preset', JSON.stringify(p)); };
 const toggleAuto = () => { director.auto = !director.auto; };
 $('int').oninput = e => setIntensity(+e.target.value); setIntensity(intensity);
+const setAccent = v => { CONFIG.director.accentAmount = Math.max(0, Math.min(2, v)); $('acc').value = CONFIG.director.accentAmount; $('accV').textContent = CONFIG.director.accentAmount.toFixed(2); try { localStorage.setItem('qzb.accent', CONFIG.director.accentAmount); } catch (e) {} };
+try { setAccent(+(localStorage.getItem('qzb.accent') ?? 1)); } catch (e) { setAccent(1); }
+$('acc').oninput = e => setAccent(+e.target.value);
 const help = () => $('help').classList.toggle('hidden');
 $('hHelp').onclick = help; $('helpClose').onclick = help;
 $('hPrev').onclick = () => selectPreset(-1); $('hNext').onclick = () => selectPreset(1); $('hAuto').onclick = toggleAuto; $('hRnd').onclick = randomize;

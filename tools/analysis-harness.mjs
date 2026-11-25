@@ -88,6 +88,12 @@ function evaluate(res, truth, synthetic) {
   m.snareMain = prf(events, gt, ['snare'], ['snare']);
   m.snareAll = prf(events, gt, ['snare', 'breakSnare'], ['snare', 'ghost']);
   m.hat = prf(events, gt, ['hat'], ['hat']);
+  { const pAll = prf(events, gt, ['hat'], ['hat', 'hatMasked']); m.hat.P = pAll.P; m.hat.F1 = m.hat.P + m.hat.R ? 2 * m.hat.P * m.hat.R / (m.hat.P + m.hat.R) : 0; }   // Precision gegen alle Hats (auch auf Kick/Snare)
+  m.hatOnDrum = prf(events, gt, ['hat'], ['hatMasked']).R;      // Hats gleichzeitig mit Kick/Snare: wie viele werden trotzdem erkannt
+  // Hat → Snare-Verwechslung: Snare-Events (main+ghost) ohne echte Snare in der Nähe, aber mit Hat in der Nähe
+  const snT = gt.filter(g => g.type === 'snare' || g.type === 'ghost').map(g => g.t), htT = gt.filter(g => g.type === 'hat' || g.type === 'hatMasked').map(g => g.t);
+  const sEv = events.filter(e => (e.type === 'snare' || e.type === 'breakSnare') && e.t > SKIP && !e.predicted);
+  m.hatAsSnare = sEv.length ? sEv.filter(e => !snT.some(t => Math.abs(t - e.t) < TOL) && htT.some(t => Math.abs(t - e.t) < TOL)).length / sEv.length : 0;
   const pred = events.filter(e => e.predicted && e.t > SKIP);
   m.pred = pred.length;
   m.predFalse = pred.filter(e => !gt.some(g => (e.type === 'kick' ? g.type === 'kick' : e.type === 'hat' ? g.type === 'hat' || g.type === 'hatMasked' : g.type === 'snare' || g.type === 'ghost') && Math.abs(g.t - e.t) < TOL)).length;
@@ -130,6 +136,7 @@ function detail(name, m) {
   console.log(`BPM ${m.bpm.toFixed(2)} (Soll ${m.bpmTruth.toFixed(2)}), Lock ${m.lockS.toFixed(2)} s, Phase Ø ${m.phaseMs.toFixed(1)} ms (p90 ${m.phase90.toFixed(1)}), Downbeat ${pct(m.downbeat)}`);
   const row = (k, r) => console.log(`  ${k.padEnd(11)} P ${pct(r.P)}  R ${pct(r.R)}  F1 ${pct(r.F1)}  det ${String(r.det).padStart(4)} / gt ${String(r.gt).padStart(4)}  Latenz Ø ${ms(r.latMs)} ms  p90 ${ms(r.lat90)} ms`);
   row('Kick', m.kick); row('Snare main', m.snareMain); row('Snare alle', m.snareAll); row('Hats', m.hat);
+  console.log(`  Hats auf Kick/Snare erkannt ${pct(m.hatOnDrum)} · Snare-Events, die eigentlich Hats sind ${pct(m.hatAsSnare)}`);
   console.log(`  Vorhersagen ${m.pred} (falsch ${m.predFalse})`);
   if (m.structure) {
     console.log(`  Halftime erkannt ${pct(m.htHit)}, fälschlich ${pct(m.htFalse)} · Fills ${m.fillHit}/${m.fillN} (falsch ${m.fillFalse}) · Wobble korrekt ${pct(m.wobble)}`);
@@ -167,9 +174,9 @@ if (val('wav')) {
   }
   if (names.length > 1) {
     console.log(`\nDatei: ${path.relative(process.cwd(), FILE)} · ${SR} Hz · ${LOOPS} Loops · Rauschen ${NOISE}`);
-    console.log('Szenario   ΔBPM  Phase  Down  Kick SnMain SnAll  Hats  LatK  LatS  Pred(f)   HT+   HT−  Fill(f)   Wob');
+    console.log('Szenario   ΔBPM  Phase  Down  Kick SnMain SnAll  Hats H@Drm H→Sn  LatK  LatS  Pred(f)   HT+   HT−  Fill(f)   Wob');
     for (const [n, m] of Object.entries(all)) {
-      console.log(`${n.padEnd(9)} ${(m.bpm - m.bpmTruth).toFixed(2).padStart(5)} ${ms(m.phaseMs)} ${pct(m.downbeat)} ${pct(m.kick.F1)} ${pct(m.snareMain.F1)} ${pct(m.snareAll.F1)} ${pct(m.hat.F1)} ${ms(m.kick.latMs)} ${ms(m.snareMain.latMs)} ${String(m.pred).padStart(4)}(${String(m.predFalse).padStart(2)}) ${pct(m.htHit)} ${pct(m.htFalse)} ${m.fillHit}/${m.fillN}(${m.fillFalse}) ${pct(m.wobble)}`);
+      console.log(`${n.padEnd(9)} ${(m.bpm - m.bpmTruth).toFixed(2).padStart(5)} ${ms(m.phaseMs)} ${pct(m.downbeat)} ${pct(m.kick.F1)} ${pct(m.snareMain.F1)} ${pct(m.snareAll.F1)} ${pct(m.hat.F1)} ${pct(m.hatOnDrum)} ${pct(m.hatAsSnare)} ${ms(m.kick.latMs)} ${ms(m.snareMain.latMs)} ${String(m.pred).padStart(4)}(${String(m.predFalse).padStart(2)}) ${pct(m.htHit)} ${pct(m.htFalse)} ${m.fillHit}/${m.fillN}(${m.fillFalse}) ${pct(m.wobble)}`);
     }
     console.log('Phase/Latenz in ms. Latenz = Ankunft des Events beim Renderer minus echter Onset (inkl. 4×128-Batch). HT+ = Halftime erkannt, HT− = fälschlich.');
   }

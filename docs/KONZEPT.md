@@ -81,6 +81,16 @@ Hinweis: Ein eigenes «Claude-Animationssystem» gibt es nicht – gemeint ist, 
 - Rate nur aus tempo-synchronen Kandidaten (1/4, 1/8T, 1/8, 1/16T, 1/16), Hochpass über 2 Beats gegen Schwebungen/Notenwechsel.
 - Grenze: gegatete Bass-Stabs (Neuro) sind perkussiv → HPSS entfernt sie, ein LFO darunter ist dann nicht messbar.
 
+### 2.6a Klassifikation v2 (seit Phase 2.2)
+Problem (Thomas): Hats werden als Snare erkannt; in DnB liegen Snares auf 2/4 (Halftime 3), Snares daneben sind fast immer Ghosts, Hats laufen rhythmisch über alles (auch auf Kick/Snare), auf der 1 liegt im laufenden Beat fast immer eine Kick.
+- **Drei Klassen** Kick / Snare / Hat statt zwei. Bisher landete ein Treffer mit Crack-Energie ohne Körper rechnerisch bei «Snare».
+- **Anstiegsprofil** pro Treffer: Anstieg in Kick-Körper, Kick-Click, Snare-Körper, Snare-Crack, Hats – jeweils relativ zum laufenden Bandmaximum.
+- **Fingerabdrücke pro Track:** im laufenden Drop (Raster seit ≥ 8 Takten stabil) wird gelernt: Treffer auf der 1 → Kick-Profil, auf 2/4 mit Snare-Körper → Snare-Profil, übrige 16tel ohne Körper → Hat-Profil. Verglichen wird die **Form** (Körper/Click/Crack relativ zum stärksten dieser Bänder) → Ghost-Snare = Snare-Form, nur leiser; Hats auf Kick/Snare verfälschen den Vergleich nicht.
+- **DnB-Grammatik:** Priors für 1/Backbeat/übrige 16tel + gelerntes Pattern; im Drop hart: Drum-Treffer auf 2/4 = Snare (ausser klar Kick), auf der 1 = Kick, sofern Low-End oder Click messbar. Snare neben dem Backbeat = Ghost (`breakSnare`).
+- **Gleichzeitige Hats:** liegt der Hat-Anstieg > 6 dB über dem Profil der Klasse, wird zusätzlich ein Hat gemeldet.
+- **Pattern-Gewichtung:** Snares zählen im Pattern nach Lautstärke relativ zur lautesten Snare → Ghosts beeinflussen Downbeat/Halftime/Vorhersage kaum.
+- Messung: Roller-Szenario (laute, helle 16tel-Hats auf allem) Hat-als-Snare 46 % → 17 %, Snare gesamt 71 → 89 %, Hats 81 → 97 %, falsche Vorhersagen 42 → 4. Echte Tracks: Ghosts/Takt −40…−70 %, Kick auf der 1 bei «Surface Tension» 3 → 57 %, Snare auf 2/4 weiter 66–77 % der Drop-Takte (Grenze: Downbeat-/Rasterwechsel) → mit weiteren Tracks nachschärfen.
+
 ### 2.7a Bass-Tonhöhe und Mid-Stabs (seit Phase 2.1)
 - **Bass-Tonhöhe:** Tiefpass 150 Hz (2× Biquad) → ÷16 → YIN (30–120 Hz, Fenster 70 ms) im DSP-Kern. Sperre 170 ms nach Kicks (Kick-Sweep/-Ausklang ist selbst tonal), Median über 9 Messungen, Hysterese 0.75 Halbtöne. Event `bassNote {note, dir}` bei stabilem Wechsel. Test: 89–98 % der Drop-Zeit richtige Note (±½ HT), 9–15 Notenwechsel pro 2 Loops.
 - **Mid-Stab (experimentell):** Anstieg ≥ 6 dB der HPSS-harmonischen 400–1600-Hz-Energie in ~21 ms, nicht an Drum-Onsets → Event `stab` (Chords, Stabs, Vocal-Einsätze, Reese-Bewegung). Keine Ground Truth; ~1 pro Sekunde bei echten Tracks.
@@ -150,6 +160,9 @@ Route = `[Quelle, Ziel, Betrag, {d: Abklingzeit s, c: Kurve lin|sq|sqrt|inv|bi, 
 Jedes Drop-Preset kann `calm` (Breakdown-Look) und `build` (Ziel am Build-Ende) als Parameter-Overrides mitbringen. Gewichtung: calm = weicher Zustand Breakdown, build = Zustand Build × (0.35 + 0.65 · Build-Fortschritt). Harte Hits und Raster-Pulse werden im Breakdown auf 15 % gedämpft (`CONFIG.director.calmDamp`, pro Preset überschreibbar). Damit wird dieselbe Bildwelt im Breakdown erkennbar ruhig, statt auf ein anderes Preset zu springen.
 `stamps`: `{ kick: ['bar', Grösse, Lebensdauer], snare: [...], hat, stab, bassNote }`.
 
+### 4.2b Globaler Akzent-Layer (seit Phase 2.2)
+`CONFIG.director.accents`: Routen, die zusätzlich in **jedem** Preset wirken (pro Preset `accent: 0…2`, Master-Regler «Akzent» im HUD). Quellen `backSnare` = erkannte Snare **oder** Raster-Puls auf 2/4 × Pattern-Sicherheit (`clock.backConf`) – die Snare ist damit auch sichtbar, wenn ein einzelner Treffer fehlt; `oneKick` analog für die 1. Wirkung ohne Flash: Belichtungs-Punch, Gate-Weave-Ruck, Tear, Chroma (Snare); Zoom-Stoss, Belichtung, SDF-Puls (Kick); Kamera-Schwung + Flow (Bass-LFO). Gemessen: Belichtung auf dem Backbeat +20–33 %, Ruck ≈ 3× in Presets ohne eigene Snare-Routen.
+
 ### 4.3 Director
 - `drop` → Schnitt auf das nächste Drop-Preset (sofort, auf der 1) · `phraseStart` ≥ 16 Takte im Drop → nächstes Drop-Preset, 4 Beats.
 - Breakdown/Build: Modus `calm` (Standard) = Preset bleibt und nutzt seinen calm-/build-Block; Modus `switch` oder Preset ohne Block → eigenes Breakdown- (8 Beats) bzw. Build-Preset (4 Beats).
@@ -197,6 +210,7 @@ Basiswerte aus den Randomizer-Bereichen des Schemas (35 % bleiben Default), mind
 ## 8. Status-Log
 
 - 25.11.2026 – Konzept erstellt.
+- 25.11.2026 – **Phase 2.2**: Klassifikation v2 (3 Klassen, Track-Fingerabdrücke, DnB-Grammatik, gleichzeitige Hats, Pattern nach Lautstärke), Roller-Szenario, Grammatik-Selbsttest im Batch (Snare auf 2/4, Kick auf der 1, Ghosts/Hats pro Takt), globaler Akzent-Layer + Akzent-Regler. Zahlen siehe 2.6a/4.2b. Offen: Backbeat-Abdeckung echter Tracks > 90 % (Downbeat-Stabilität), Kick auf der 1 bei «Dreams To Dust» (10 %).
 - 25.11.2026 – **Phase 2.1** nach Feedback Thomas («zu mittig, zu klassisch, grimey/dark/analog-futuristisch, Breakdowns ruhig, Intensity-Regler»).
   - Engine: Bildfokus, analoge Felder, Event-Stempel, Analog-Composite, Master-Intensity (Schwarz bleibt schwarz), Kaleido/Spiegel-Fix, Zustands-Varianten calm/build + Breakdown-Dämpfung, Director-Modus «calm».
   - Presets: Ash Tunnel (intensiver, asymmetrisch), Monolith (ruhiger Breakdown), Scan Field, Registration, Contour, Halftone Dust (neu), Fracture (Fix), Ember Swarm (dezentriert), Low Smoke (heller). Grid Pressure entfernt.
