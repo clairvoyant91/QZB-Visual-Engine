@@ -7,7 +7,8 @@
 //   node tools/analysis-harness.mjs --wav master.wav --truth truth.json [--bars]
 //                                                           → gegen Stem-Referenz (tools/stems-truth.mjs): Raster, die 1,
 //                                                             Kick/Snare/Hats, Vorhersagen + Takt-Zeitleiste
-//   mehrere: --wav a.wav --truth a.json --wav b.wav --truth b.json [--xfade 16] → als DJ-Mix aneinander (Übergang in Takten)
+//   mehrere: --wav a.wav --truth a.json --wav b.wav --truth b.json [--xfade 16 | --xfadesec 60] [--nomatch]
+//            → als DJ-Mix aneinander (Übergang in Takten oder Sekunden; --nomatch: ohne Beatmatching, Raster versetzt)
 // Optionen: --file prototypes/phase1.html  --loops 2  --sr 48000  --noise 0  --details  --json
 // Phase 0: tools/analysis-harness-p0.mjs
 import fs from 'node:fs';
@@ -219,7 +220,7 @@ function truthReport(name, m, T, from, to) {
 
 const wavs = args.flatMap((a, i) => a === '--wav' ? [args[i + 1]] : []), truths = args.flatMap((a, i) => a === '--truth' ? [args[i + 1]] : []);
 if (truths.length) {
-  const XF = num('xfade', 16);
+  const XF = num('xfade', 16), XFS = num('xfadesec', 0), NOMATCH = args.includes('--nomatch');
   const items = wavs.map((f, i) => { const w = readWav(f), T = JSON.parse(fs.readFileSync(truths[i], 'utf8')); T.barMap = new Map(T.bars.map(b => [b.bar, b])); return { f, w, T }; });
   const sr = items[0].w.sr;
   if (items.length === 1) {
@@ -232,15 +233,16 @@ if (truths.length) {
     // seine 1 auf eine 1 des laufenden Tracks gelegt; Überblendung XF Takte (Equal-Power) ab XF Takte vor Ende.
     const mixBpm = items[0].T.bpm, barM = 240 / mixBpm, parts = [];
     for (let i = 0; i < items.length; i++) {
-      const it = items[i], s = mixBpm / it.T.bpm;                       // Abspiel-Geschwindigkeit
+      const it = items[i], s = NOMATCH ? 1 : mixBpm / it.T.bpm;        // Abspiel-Geschwindigkeit (--nomatch: Originaltempo)
       const step = s * it.w.sr / sr;                                   // auch Samplerate angleichen (44.1 → 48 kHz)
       const n = Math.floor(it.w.L.length / step), L2 = new Float32Array(n), R2 = new Float32Array(n);
       for (let k = 0; k < n; k++) { const x = k * step, j = Math.floor(x), f = x - j, j1 = Math.min(it.w.L.length - 1, j + 1); L2[k] = it.w.L[j] * (1 - f) + it.w.L[j1] * f; R2[k] = it.w.R[j] * (1 - f) + it.w.R[j1] * f; }
-      const T = JSON.parse(JSON.stringify(it.T)); T.bpm = mixBpm; T.beat = 60 / mixBpm; T.downbeatT /= s;
+      const T = JSON.parse(JSON.stringify(it.T)); T.bpm = it.T.bpm * s; T.beat = 60 / T.bpm; T.downbeatT /= s;
       for (const e of T.events) e.t /= s; for (const b of T.bars) b.t /= s;
       let start = 0;
-      if (i > 0) {
-        const pr = parts[i - 1], want = pr.end - XF * barM;
+      if (i > 0 && NOMATCH) start = parts[i - 1].end - XFS - 0.37 * T.beat;   // nicht beatgematcht: Überlappung in s, Raster versetzt
+      else if (i > 0) {
+        const pr = parts[i - 1], want = pr.end - (XFS ? XFS : XF * barM);
         const j = Math.round((want - pr.down + T.downbeatT) / barM);
         start = pr.down + j * barM - T.downbeatT;
       }
@@ -260,7 +262,7 @@ if (truths.length) {
       }
     }
     const res = run(L, R, sr, 1);
-    console.log(`DJ-Mix aus ${parts.length} Tracks, Übergang ${XF} Takte, Länge ${(total / sr).toFixed(0)} s`);
+    console.log(`DJ-Mix aus ${parts.length} Tracks, Übergang ${XFS ? XFS + ' s' : XF + ' Takte'}${NOMATCH ? ', NICHT beatgematcht (Originaltempi, Raster versetzt)' : ''}, Länge ${(total / sr).toFixed(0)} s`);
     if (val('mixout')) { const { writeWav } = await import('./lib.mjs'); writeWav(val('mixout'), L, R, sr); }
     for (let i = 0; i < parts.length; i++) {
       const p = parts[i], T = p.T;

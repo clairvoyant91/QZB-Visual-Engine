@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>QZB Visual Engine P2.6</title>
+<title>QZB Visual Engine P2.7</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&family=JetBrains+Mono&display=swap">
 <style>
@@ -81,7 +81,7 @@ button.primary{border-color:var(--acc)}
 <div id="start">
   <div class="box">
     <h1>QZB Visual Engine</h1>
-    <p>Phase 2.6 · Takt-Grammatik (die 1), DJ-Mix-fest, Editor</p>
+    <p>Phase 2.7 · 10 neue Bildsysteme, Raster-Wächter</p>
     <div class="btns">
       <button id="bLive" class="primary">Live-Input (Interface / Mikrofon)</button>
       <button id="bFile">Audio-Datei laden</button>
@@ -116,7 +116,7 @@ button.primary{border-color:var(--acc)}
 <div id="help" class="hidden">
   <button id="helpClose" aria-label="Schliessen">×</button>
   <h2>Was das Overlay zeigt</h2>
-  <p><b>Panel links</b> – TEMPO: erkannte BPM, «eingerastet» = Raster steht. RASTER: Takt, Position in der 32-Takt-Phrase, mittlerer Abstand der Treffer zum Raster. DIE 1: Takt-Grammatik der letzten 8 Takte – «sicher», wenn zwei gleich klingende Snares im Abstand von 2 Beats und ein dunklerer Kick davor in den meisten Takten liegen; K / S = Anteil der Takte mit Kick auf der 1 / Snare auf 2+4. ZUSTAND: DROP / BREAKDOWN / BUILD. BASS: erkannte Bass-Note und LFO-Raster (1/8, 1/16 …).</p>
+  <p><b>Panel links</b> – TEMPO: erkannte BPM, «eingerastet» = Raster steht. RASTER: Takt, Position in der 32-Takt-Phrase, mittlerer Abstand der Treffer zum Raster; «NEU» (rot) = der Raster-Wächter hat gerade neu eingerastet (Schnitt, Tempo- oder Phasensprung). DIE 1: Takt-Grammatik der letzten 8 Takte – «sicher», wenn zwei gleich klingende Snares im Abstand von 2 Beats und ein dunklerer Kick davor in den meisten Takten liegen; K / S = Anteil der Takte mit Kick auf der 1 / Snare auf 2+4. ZUSTAND: DROP / BREAKDOWN / BUILD. BASS: erkannte Bass-Note und LFO-Raster (1/8, 1/16 …).</p>
   <p><b>PATTERN</b> – gelernte Trefferwahrscheinlichkeit pro 16tel ab der 1, je Reihe KICK / SNARE / HATS. <b>Gefülltes Kästchen</b> = sicher, wird vorab gesendet (Latenz ≈ 0). <b>Rahmen</b> = wahrscheinlich. <b>Punkt</b> = selten. Roter Rahmen = Vorhersage gerade gesendet. Zahlen rechts: gesendet / vom echten Treffer bestätigt / verfehlt.</p>
   <p><b>VISUAL</b> – aktives Preset (→ = Überblendung), Director, Intensity, Mini-Meter der wichtigsten Modulationsquellen: Kick, Snare, Backbeat-Puls, Bass-LFO, Bass-Tonhöhe, Zustand Drop, Build-Fortschritt.</p>
   <p><b>Panel rechts</b> – Pegel pro Analyseband relativ zum laufenden Maximum. Bass-Bewegung = harmonische Energie 400–1600 Hz (Drums herausgerechnet), Bass-LFO = daraus abgeleitete Modulation im Raster.</p>
@@ -127,6 +127,8 @@ button.primary{border-color:var(--acc)}
   <p><b>Editor (E)</b> – alle Parameter des aktiven Presets nach Gruppen. Tabs <b>Drop / Breakdown / Build</b>: im Breakdown- und Build-Tab überschreiben nur geänderte Regler (rot, ●) den Drop-Wert. «Zustand vorschauen» erzwingt den Look des Tabs, auch wenn der Track gerade im Drop ist. Doppelklick auf einen Reglernamen setzt ihn zurück. Dazu Modulationen (Quelle → Ziel, Betrag, Kurve, nur in Zustand, Abklingzeit), Stempel pro Event, Paletten-Farben (global) und Akzent pro Preset.</p>
   <p><b>Speicher</b> – eigene Presets liegen im Browser-Speicher dieses Browsers (localStorage). Eingebaute Presets werden beim Speichern als eigene Kopie abgelegt. Sichern/Übertragen über «JSON kopieren» und «JSON importieren». «Director nutzt» wählt die Bank: alle, nur eigene oder nur Favoriten.</p>
   <p><b>Zufall (X)</b> misst das gerenderte Bild (Helligkeit, Abdeckung, Clipping, Bewegung), korrigiert die Belichtung oder würfelt bis zu 4× neu. <b>Mutieren (M)</b> variiert das aktive Preset leicht. <b>★ (S)</b> speichert das aktive Preset als Favorit.</p>
+  <h2>Bildsysteme (seit P2.7)</h2>
+  <p>Zwei <b>Generator-Slots</b> (Editor: «Generator 1/2») zeichnen eigenen Inhalt aus dem Audio-Verlauf der letzten ~8 s: <b>Terrain</b> (Drahtgitter-Landschaft aus dem Spektrum), <b>Matrix</b> (Spektrogramm-Zellen), <b>Shards</b> (Bruchstücke, Kick/Snare zünden Zellen), <b>Slabs</b> (Plattenreihen in Perspektive), <b>Orbits</b> (Bahnen im Beat-Raster), <b>Sonar</b> (Strahl pro Takt, dahinter das Spektrum der letzten Takte), <b>Streaks</b> (Datenspuren), <b>Dots</b> (Punktraster mit Wellen ab Kick/Snare), <b>Filament</b> (Fasern im Strömungsfeld), <b>Culture</b> (Reaction-Diffusion, Kick/Snare impfen). Dazu im Feedback <b>Datamosh</b> (Blöcke versetzen, neues Muster pro Snare) und <b>Smear</b>; 3D-Szenen Blob und Gates; Partikel-Form Attraktor.</p>
   <h2>Regler</h2>
   <p><b>Intensity</b> hebt die Helligkeit der Elemente, Schwarz bleibt schwarz. <b>Akzent</b> skaliert den globalen Akzent-Layer, der in jedem Preset wirkt: Snare auf 2/4 (Halftime 3) = Belichtungs-Punch, Bildruck, Tear, leichte Farbtrennung; Kick = Zoom-Stoss; Bass-LFO = Kamera-Schwung. Die Snare-Akzente kommen auch dann, wenn ein einzelner Treffer nicht erkannt wird, solange das gelernte Pattern dort sicher eine Snare kennt.</p>
 </div>
@@ -177,7 +179,7 @@ const CONFIG = {
     classifyBlocks: 6,          // Merkmale über n Blöcke nach dem Peak sammeln (4 × 2.7 ms)
   },
   tempo: { windowSec: 6, updateSec: 0.5, minStrength: 0.12, lockStrength: 0.2, jumpConfirm: 3, unstableMs: 15, shortSec: 3, fastLock: false },
-  phase: { pllGain: 0.12, freqGain: 0.004, freqWindow: 0.06, window: 0.15, combSec: 4, combResetBeats: 0.12, minDrums: 8 },
+  phase: { pllGain: 0.12, freqGain: 0.004, freqWindow: 0.06, window: 0.15, combSec: 4, combResetBeats: 0.12, shortCombSec: 1.4, shortPeak: 2.2, shortRatio: 3.3, shortConfirm: 2, minDrums: 8 },
   // Merkmale aus dem Leistungs-Zuwachs ΔP je Band (Fenster 16 ms nach Onset), als Band-Verhältnisse in dB:
   //   f0 = kickBody/snareBody, f1 = snareBody/snareCrack, f2 = snareCrack/hats, f3 = Pegel relativ zum Running-Max, f4 = kickClick/kickBody
   // Kick ohne Click (f4 ≤ bassMaxClick) und leise (f3 < bassMaxRel) → Event 'bass' (Bass-Stab)
@@ -191,7 +193,7 @@ const CONFIG = {
   // Takt-Grammatik (v3): die 1 ohne Kick/Snare-Labels finden. Laute Drum-Onsets der letzten `bars` Takte auf den 4 Beats:
   // Snare = zwei Beats im Abstand 2, fast jeder Takt belegt, GLEICHER Klang (Form-Abstand < dist, Amplitudenverhältnis); Kick = Beat davor/danach,
   // klingt anders als die Snare und hat Low-End. Halftime: nur ein Snare-Beat pro Takt. Liefert down/halftime + Profile für die Klassifikation.
-  gram: { enabled: true, bars: 8, minBars: 4, minRel: -16, dist: 0.25, wKick: 0.8, tilt: 0.6, htBias: 0.3, minKickOcc: 0.5, minSnareOcc: 0.6, minScore: 0.5, margin: 0.12, veto: 0.05, confirmBars: 2, tplRate: 0.25, seed: true, override: true },           // Pattern-Memory: EMA pro Takt, Downbeat/Halftime-Wechsel nach n Takten
+  gram: { enabled: true, bars: 8, minBars: 4, minRel: -16, dist: 0.25, wKick: 0.8, tilt: 0.6, htBias: 0.3, minKickOcc: 0.5, minSnareOcc: 0.6, minScore: 0.5, margin: 0.12, veto: 0.05, confirmBars: 2, tplRate: 0.25, jumpMinBars: 2, jumpConfirmBars: 1, seed: true, override: true },           // Pattern-Memory: EMA pro Takt, Downbeat/Halftime-Wechsel nach n Takten
   predict: { enabled: true, minProb: 0.8, minBars: 4, minConf: 0.6, leadMs: 16, matchMs: 35, skipPhraseEnd: true, maxPhaseErrMs: 6, hats: true, minProbHat: 0.85 },
   fill: { minCount: 6, ratio: 2, extra: 1 },           // Fill = Drum-Treffer in 2 Beats ≥ max(minCount, ratio·Ø_halbtakt + extra)
   structure: {
@@ -828,19 +830,34 @@ class Analyzer {
     }
   }
   // ---- Takt-Grammatik: Hypothesen (die 1 auf Beat d, normal/halftime) aus Klang-Ähnlichkeit der Beat-Slots ----
+  // ---- Raster-Wächter: Phase oder Tempo ist gesprungen (Schnitt, neuer Track) → alles, was in Takt-Positionen
+  //      des alten Rasters gesammelt wurde, ist ungültig: Grammatik-Puffer, Pattern-Memory, Kandidaten verwerfen.
+  _gridJump(t, why) {
+    if (!this.locked) return;
+    this.gramBuf = this.gramBuf.filter(o => o.t > t - 0.05); this.gramJumpT = t; this.gramCand = null; this.gramCandN = 0;
+    this.pat.K.fill(0); this.pat.S.fill(0); this.pat.H.fill(0); this.pat.bars = 0; this.downCandN = 0;
+    this.gridJumps = (this.gridJumps || 0) + 1;
+    this._emit('gridReset', t, 1, { why });
+  }
   _gramFit() {
-    const G = this.cfg.gram, now = this.beatPos(this.t), from = now - 4 * G.bars;
+    const G = this.cfg.gram, now = this.beatPos(this.t);
+    // nur volle Takte: der laufende Takt (gerade begonnen) und ein angeschnittener Takt nach einem Raster-Sprung zählen nicht
+    const lastFull = Math.floor(now / 4) - 1;
+    let firstFull = lastFull - G.bars + 1;
+    if (this.gramJumpT !== undefined) firstFull = Math.max(firstFull, Math.floor(this.beatPos(this.gramJumpT) / 4) + 1);
     const sl = [0, 1, 2, 3].map(() => ({ bars: new Set(), y: new Float64Array(5), y2: new Float64Array(5), n: 0 }));
     let firstBar = Infinity;
     for (const o of this.gramBuf) {
-      const pos = this.beatPos(o.t); if (pos < from || pos > now) continue;
-      const b = Math.round(pos); if (Math.abs(pos - b) > 0.09) continue;          // nur Beats (±1/3 16tel)
-      const k = ((b % 4) + 4) % 4, S = sl[k], bar = Math.floor(b / 4);
+      const pos = this.beatPos(o.t), b = Math.round(pos), bar = Math.floor(b / 4);
+      if (bar < firstFull || bar > lastFull) continue;
+      if (Math.abs(pos - b) > 0.09) continue;          // nur Beats (±1/3 16tel)
+      const k = ((b % 4) + 4) % 4, S = sl[k];
       S.bars.add(bar); S.n++; firstBar = Math.min(firstBar, bar);
       for (let i = 0; i < 5; i++) { S.y[i] += o.y[i]; S.y2[i] += o.y[i] * o.y[i]; }
     }
-    const nBars = Math.min(G.bars, Math.floor(now / 4) - firstBar + 1);
-    if (!(nBars >= G.minBars)) return null;
+    const nBars = lastFull - Math.max(firstFull, firstBar) + 1;
+    const fresh = this.gramJumpT !== undefined && this.t - this.gramJumpT < G.bars * 4 * this.P;   // kurz nach Raster-Sprung: schneller entscheiden
+    if (!(nBars >= (fresh ? G.jumpMinBars : G.minBars))) return null;
     for (const S of sl) { S.occ = Math.min(1, S.bars.size / nBars); if (S.n) for (let i = 0; i < 5; i++) { S.y[i] /= S.n; S.y2[i] = Math.max(0, S.y2[i] / S.n - S.y[i] * S.y[i]); } }
     const at = k => sl[((k % 4) + 4) % 4];
     // Abstand im Amplituden-Raum (10^(dB/20)): «fehlt» (−30 vs −12 dB) zählt kaum, Unterschiede bei dominanten Bändern voll
@@ -905,7 +922,8 @@ class Analyzer {
         }
         else {
           if (this.gramCand && this.gramCand.d === r.d) this.gramCandN++; else { this.gramCand = r; this.gramCandN = 1; }
-          if (this.gramCandN >= G.confirmBars) {
+          const fresh = this.gramJumpT !== undefined && this.t - this.gramJumpT < G.bars * 4 * this.P;
+          if (this.gramCandN >= (fresh ? G.jumpConfirmBars : G.confirmBars)) {
             const barBefore = Math.floor(this.barPos(t));
             this.down = r.d; this.halftime = r.ht; this.gramCandN = 0; this.downChangedT = t; this.downCandN = 0;
             this.anchorBar += Math.floor(this.barPos(t)) - barBefore; this.lastBar = Math.floor(this.barPos(t));
@@ -985,7 +1003,7 @@ class Analyzer {
     else if (Math.abs(bestB - this.bpm) < (unstable ? 0.4 : 1)) { this.candN = 0; }   // Feinkorrektur macht der PLL
     else if (!held) {
       if (Math.abs(bestB - this.cand) < 0.5) this.candN++; else { this.cand = bestB; this.candN = 1; }
-      if (this.candN >= (unstable ? 1 : cfg.tempo.jumpConfirm)) { this._setBpm(bestB); this.candN = 0; this.phaseErr = 0; this.combMiss = 2; }
+      if (this.candN >= (unstable ? 1 : cfg.tempo.jumpConfirm)) { this._setBpm(bestB); this.candN = 0; this.phaseErr = 0; this.combMiss = 2; this._gridJump(this.t, 'tempo'); }
     }
     this._combPhase();
   }
@@ -995,22 +1013,40 @@ class Analyzer {
   }
   _combPhase() {
     const cfg = this.cfg, Pb = this.P * this.rate;
-    const m = Math.min(Math.round(cfg.phase.combSec * this.rate), this.osfCount, this.osfDrum.length);
-    const y = this._lin(this.osfDrum, m, this._cy || (this._cy = new Float32Array(this.osfDrum.length)));
-    const v = i => (i < 1 || i >= m - 1) ? 0 : Math.max(y[i - 1], y[i], y[i + 1]);
-    let best = -1, bestOff = 0;
-    for (let off = 0; off < Pb; off += 0.5) {
-      let s = 0; for (let p = m - 1 - off; p >= 1; p -= Pb) s += v(Math.round(p));
-      if (s > best) { best = s; bestOff = off; }
-    }
-    const tB = this.t - bestOff * this.dt;
+    // Kamm über die Drum-Onset-Kurve: beste Beat-Lage im Fenster der letzten `sec` Sekunden
+    const comb = sec => {
+      const m = Math.min(Math.round(sec * this.rate), this.osfCount, this.osfDrum.length);
+      const y = this._lin(this.osfDrum, m, this._cy || (this._cy = new Float32Array(this.osfDrum.length)));
+      const v = i => (i < 1 || i >= m - 1) ? 0 : Math.max(y[i - 1], y[i], y[i + 1]);
+      let best = -1, bestOff = 0, sum = 0, cnt = 0;
+      const score = off => { let s = 0; for (let p = m - 1 - off; p >= 1; p -= Pb) s += v(Math.round(p)); return s; };
+      for (let off = 0; off < Pb; off += 0.5) {
+        const s = score(off); sum += s; cnt++;
+        if (s > best) { best = s; bestOff = off; }
+      }
+      // Wert des aktuellen Rasters (Abstand zum letzten Beat des laufenden Rasters)
+      const bp = this.beatPos(this.t), cur = Math.max(score((bp - Math.floor(bp)) * Pb), 1e-12);
+      return { tB: this.t - bestOff * this.dt, peak: best / Math.max(1e-12, sum / cnt), ratio: best / cur };
+    };
+    const L = comb(cfg.phase.combSec);
     if (!this.locked) {
-      this.t0 = tB; this.beat0 = Math.round(this.beatPos(tB)); this.locked = true; return;
+      this.t0 = L.tB; this.beat0 = Math.round(this.beatPos(L.tB)); this.locked = true; return;
     }
-    const pos = this.beatPos(tB), e = pos - Math.round(pos);
-    if (Math.abs(e) > cfg.phase.combResetBeats && this.t >= this.holdUntil) {
-      if (++this.combMiss >= 2) { this.beat0 = Math.round(pos); this.t0 = tB; this.combMiss = 0; }
-    } else this.combMiss = 0;
+    if (this.t < this.holdUntil) return;
+    const pos = this.beatPos(L.tB), e = pos - Math.round(pos);
+    if (Math.abs(e) > cfg.phase.combResetBeats) {
+      if (++this.combMiss >= 2) { this.beat0 = Math.round(pos); this.t0 = L.tB; this.combMiss = 0; this.shortMiss = 0; this._gridJump(this.t, 'phase'); }
+      return;
+    }
+    this.combMiss = 0;
+    // Raster-Wächter, kurzes Fenster: erkennt einen Schnitt, bevor das lange Fenster mehrheitlich neues Material enthält
+    const S = comb(cfg.phase.shortCombSec);
+    const ps = this.beatPos(S.tB), es = ps - Math.round(ps);
+    // Bedingung: klarer Kamm-Gipfel, das aktuelle Raster passt deutlich schlechter, und die neue Lage ist mehrfach dieselbe
+    if (S.peak > cfg.phase.shortPeak && S.ratio > cfg.phase.shortRatio && Math.abs(es) > cfg.phase.combResetBeats) {
+      if (this.shortCand !== undefined && Math.abs(((es - this.shortCand + 1.5) % 1) - 0.5) < 0.06) this.shortMiss++; else { this.shortMiss = 1; this.shortCand = es; }
+      if (this.shortMiss >= cfg.phase.shortConfirm) { this.beat0 = Math.round(ps); this.t0 = S.tB; this.shortMiss = 0; this._gridJump(this.t, 'phase'); }
+    } else this.shortMiss = 0;
   }
 
   // ---- Clock ----
@@ -1196,6 +1232,12 @@ const SCENARIOS = {
     { type: 'drop', bars: 16, pattern: 'roller', bass: 'reese', wob: 2, fill: true },
     { type: 'breakdown', bars: 4 },
     { type: 'drop', bars: 8, pattern: 'roller', bass: 'sub' }] },
+  cut: { label: 'Harter Schnitt: Raster springt um 1.37 Beats', sections: [
+    { type: 'drop', bars: 12, pattern: '2step', bass: 'reese', wob: 2 },
+    { type: 'drop', bars: 12, pattern: '2step', bass: 'reese', wob: 2, shiftBeats: 1.37 }] },
+  cut2: { label: 'Schnitt auf anderen Track: 174 → 176.5, Versatz 0.6 Beats', sections: [
+    { type: 'drop', bars: 12, pattern: '2step', bass: 'reese', wob: 2 },
+    { type: 'drop', bars: 12, pattern: 'roller', bass: 'sub', bpm: 176.5, shiftBeats: 0.6 }] },
   tempo: { label: 'Tempo-Sprung 172 → 176', sections: [
     { type: 'drop', bars: 16, pattern: '2step', bass: 'reese', wob: 2, bpm: 172 },
     { type: 'drop', bars: 16, pattern: '2step', bass: 'reese', wob: 2, bpm: 176 }] },
@@ -1207,7 +1249,9 @@ function genTestSignal(sr, opt = {}) {
   // Sektionen in Zeit auflösen
   let t = 0, bar = 0;
   const secs = sc.sections.map(s => {
-    const bpm = s.bpm || baseBpm, beat = 60 / bpm, o = { ...s, bpm, beat, t0: t, bar0: bar, halftime: s.pattern === 'halftime' };
+    const bpm = s.bpm || baseBpm, beat = 60 / bpm;
+    if (s.shiftBeats) t += s.shiftBeats * beat;   // harter Schnitt: neues Raster gegenüber dem alten versetzt (kurze Lücke)
+    const o = { ...s, bpm, beat, t0: t, bar0: bar, halftime: s.pattern === 'halftime' };
     t += s.bars * 4 * beat; bar += s.bars; o.t1 = t; return o;
   });
   const len = Math.round(t * sr);
@@ -1403,9 +1447,9 @@ const PARAMS = [
   ['fb.swirl', -0.2, 0.2, 0, [-0.03, 0.03]],
   ['fb.wave', 0, 0.03, 0, [0, 0.006]],
   ['fb.waveFreq', 2, 60, 14, [6, 30]],
-  ['fb.kaleido', 0, 1, 0, [0, 1]],
+  ['fb.kaleido', 0, 1, 0, [0, 0]],
   ['fb.kaleidoN', 2, 12, 6, [3, 8], 1],
-  ['fb.mirror', 0, 1, 0, [0, 1]],
+  ['fb.mirror', 0, 1, 0, [0, 0]],
   ['fb.tunnel', -0.05, 0.08, 0, [0, 0.02]],
   ['fb.blur', 0, 1, 0.4, [0.1, 0.8]],
   ['fb.sharpen', 0, 2, 0, [0, 0.6]],
@@ -1417,7 +1461,7 @@ const PARAMS = [
   ['pt.flowScale', 0.3, 8, 2.5, [1, 5]],
   ['pt.drag', 0.85, 0.999, 0.965, [0.93, 0.99]],
   ['pt.attract', 0, 6, 1, [0.2, 3]],
-  ['pt.shape', 0, 3, 0, [0, 3], 1],
+  ['pt.shape', 0, 4, 0, [0, 4], 1],
   ['pt.size', 0.05, 1.2, 0.45, [0.2, 0.8]],
   ['pt.orbit', -3, 3, 0.3, [-1, 1]],
   ['pt.burst', 0, 8, 0, [0, 0]],
@@ -1425,7 +1469,7 @@ const PARAMS = [
   ['pt.wobble', 0, 4, 0, [0, 0]],
   // SDF-Raymarching
   ['sd.amount', 0, 2, 0, [0, 1.2]],
-  ['sd.scene', 0, 3, 0, [0, 3], 1],
+  ['sd.scene', 0, 5, 0, [0, 5], 1],
   ['sd.speed', -6, 6, 1, [0.3, 2.5]],
   ['sd.twist', -2, 2, 0, [-0.6, 0.6]],
   ['sd.displace', 0, 1, 0, [0, 0]],
@@ -1475,6 +1519,31 @@ const PARAMS = [
   ['co.halation', 0, 1.5, 0.15, [0, 0.4]],
   ['co.jitter', 0, 1, 0, [0, 0.3]],
   ['co.dust', 0, 1, 0.3, [0.1, 0.6]],
+  // Generator-Slots 1 + 2 (seit P2.7) – gleiche Reihenfolge in beiden Slots (Shader liest per Offset).
+  // Typen: 0 Terrain · 1 Matrix · 2 Shards · 3 Slabs · 4 Orbits · 5 Sonar · 6 Streaks · 7 Dots · 8 Filament · 9 Culture (Reaction-Diffusion)
+  ...[1, 2].flatMap(k => [
+    [`g${k}.amount`, 0, 2, 0, [0, 0]],
+    [`g${k}.type`, 0, 9, 0, [0, 9], 1],
+    [`g${k}.scale`, 0.1, 3, 1, [0.5, 1.6]],
+    [`g${k}.speed`, -4, 4, 1, [0.3, 1.6]],
+    [`g${k}.detail`, 0, 1, 0.5, [0.15, 0.85]],
+    [`g${k}.react`, 0, 3, 1, [0.5, 1.8]],
+    [`g${k}.angle`, -1.6, 1.6, 0, [-0.25, 0.25]],
+    [`g${k}.thick`, 0.3, 6, 1.4, [0.8, 2.5]],
+    [`g${k}.depth`, 0, 2, 1, [0.6, 1.4]],
+    [`g${k}.seed`, 0, 100, 0, [0, 100]],
+  ]),
+  // Reaction-Diffusion (Gray-Scott, halbe Auflösung) – sichtbar über Generator-Typ 9
+  ['rd.feed', 0.01, 0.09, 0.037, [0.025, 0.055]],
+  ['rd.kill', 0.04, 0.07, 0.06, [0.055, 0.065]],
+  ['rd.speed', 0, 2, 1, [0.6, 1.4]],
+  ['rd.seed', 0, 2, 1, [0.5, 1.5]],
+  ['rd.scale', 0.5, 3, 1, [0.8, 1.8]],
+  // Feedback-Zersetzung: Datamosh (Blöcke versetzen, wechselt auf Snare) und Smear (helle Stellen ziehen Streifen)
+  ['fb.mosh', 0, 1, 0, [0, 0]],
+  ['fb.moshSize', 0, 1, 0.4, [0.2, 0.8]],
+  ['fb.smear', 0, 1, 0, [0, 0.3]],
+  ['fb.smearAng', -3.2, 3.2, 0, [-3.2, 3.2]],
 ];
 const PI = Object.fromEntries(PARAMS.map((p, i) => [p[0], i]));
 const NP4 = Math.ceil(PARAMS.length / 4);
@@ -1577,7 +1646,7 @@ const PRESETS = [
   { name: 'Fracture', tags: ['drop'], base: {
       'sd.amount': 0.6, 'sd.scene': 3, 'sd.speed': 0.8, 'sd.glow': 0.8, 'fb.decay': 0.88, 'co.exposure': 1.25, 'fb.rot': -0.002, 'fb.kaleidoN': 6,
       'pt.amount': 0.5, 'pt.shape': 3, 'pt.size': 0.55, 'co.palette': 3, 'co.bloom': 1, 'ly.x': -0.3, 'co.grain': 0.1 },
-    mods: [['back', 'fb.kaleido', 0.8, { d: 0.25 }], ['kick', 'fb.zoom', 0.03], ['kick', 'pt.burst', 3], ['harm', 'sd.displace', 0.6],
+    mods: [['back', 'fb.kaleido', 0.35, { d: 0.2 }], ['kick', 'fb.zoom', 0.03], ['kick', 'pt.burst', 3], ['harm', 'sd.displace', 0.6],
       ['bassLfoBi', 'fb.swirl', 0.05], ['snare', 'co.chroma', 0.02], ['fill', 'fb.kaleidoN', 4], ['phrase', 'co.flash', 0.5], ['bassNote', 'co.palShift', 0.15]],
     stamps: { snare: ['cross', 0.18, 0.3], kick: ['dot', 0.01, 0.1] },
     calm: { 'sd.speed': 0.15, 'fb.decay': 0.95, 'pt.amount': 0.25, 'co.exposure': 1.1 },
@@ -1591,6 +1660,98 @@ const PRESETS = [
     stamps: { snare: ['frame', 0.25, 0.15] },
     calm: { 'pt.amount': 0.5, 'fb.decay': 0.96, 'pt.flow': 0.5, 'pt.orbit': 0.15, 'st.amount': 0.1 },
     build: { 'pt.orbit': 2, 'pt.size': 0.35 } },
+  // ---- P2.7: Generator-Presets (eigener Bildinhalt aus dem Audio-Verlauf statt Spiegelung) ----
+  { name: 'Telemetry', tags: ['drop'], base: {
+      'g1.amount': 1.15, 'g1.type': 0, 'g1.scale': 1.0, 'g1.speed': 1, 'g1.detail': 0.45, 'g1.react': 1.3, 'g1.depth': 1.1, 'g1.thick': 1.3,
+      'g2.amount': 0.3, 'g2.type': 6, 'g2.detail': 0.25, 'g2.speed': 1.2, 'g2.scale': 1, 'g2.angle': 0, 'ly.x': -0.35, 'ly.y': 0.22,
+      'fb.decay': 0.72, 'fb.blur': 0.1, 'co.palette': 2, 'co.contrast': 1.35, 'co.grain': 0.12, 'co.scan': 0.18, 'co.bloom': 0.7, 'co.exposure': 1.5 },
+    mods: [['kick', 'co.exposure', 0.6], ['snare', 'fb.mosh', 0.5, { d: 0.14 }], ['snare', 'co.slice', 0.35], ['bassLfoBi', 'g1.angle', 0.05, { sm: 0.08 }],
+      ['energy', 'g1.speed', 0.8], ['bassPitch', 'ly.y', 0.08, { sm: 0.2 }], ['hat', 'g2.amount', 0.25, { d: 0.05 }]],
+    stamps: { snare: ['frame', 0.2, 0.15] },
+    calm: { 'g1.speed': 0.22, 'g1.react': 0.4, 'g2.amount': 0, 'fb.decay': 0.86, 'co.exposure': 1.15 },
+    build: { 'g1.speed': 3.2, 'g1.react': 2.6, 'g2.amount': 0.7 } },
+  { name: 'Sonar', tags: ['drop'], base: {
+      'g1.amount': 1.2, 'g1.type': 5, 'g1.scale': 0.8, 'g1.speed': 1, 'g1.detail': 0.5, 'g1.react': 1.2, 'g1.thick': 1.2,
+      'g2.amount': 0.45, 'g2.type': 7, 'g2.scale': 1.3, 'g2.react': 1.3, 'g2.detail': 0.35, 'g2.thick': 1.2, 'g2.depth': 1.2,
+      'ly.x': 0.48, 'ly.y': -0.05, 'fb.decay': 0.8, 'co.palette': 4, 'co.contrast': 1.4, 'co.grain': 0.12, 'co.halation': 0.3, 'co.dust': 0.4 },
+    mods: [['kick', 'co.exposure', 0.5], ['snare', 'co.invert', 0.4, { st: 'sDrop', d: 0.05 }], ['bassLfo', 'g2.detail', 0.5], ['bassNote', 'g1.angle', 0.4, { d: 0.6 }]],
+    stamps: { kick: ['dot', 0.01, 0.12] },
+    calm: { 'g1.speed': 0.25, 'g2.amount': 0.12, 'fb.decay': 0.9, 'co.exposure': 1.15 },
+    build: { 'g1.speed': 4, 'g2.react': 2.5 } },
+  { name: 'Datamatrix', tags: ['drop'], base: {
+      'g1.amount': 1.25, 'g1.type': 1, 'g1.scale': 1, 'g1.speed': 1, 'g1.detail': 0.67, 'g1.react': 1.5, 'g1.thick': 1.5,
+      'g2.amount': 0.35, 'g2.type': 6, 'g2.detail': 0.5, 'g2.speed': 2, 'ly.x': 0.62, 'ly.y': 0.05,
+      'fb.decay': 0.55, 'fb.moshSize': 0.35, 'co.palette': 6, 'co.contrast': 1.5, 'co.grain': 0.1, 'co.jitter': 0.15, 'co.exposure': 1.5 },
+    mods: [['snare', 'fb.mosh', 0.85, { d: 0.22 }], ['kick', 'fb.smear', 0.4, { d: 0.15 }], ['hat', 'co.jitter', 0.3], ['bassLfoBi', 'fb.smearAng', 0.4]],
+    stamps: { snare: ['col', 0.03, 0.15], stab: ['block', 0.12, 0.25] },
+    calm: { 'g1.speed': 0.3, 'g2.amount': 0, 'fb.decay': 0.8, 'co.exposure': 1.15 },
+    build: { 'g1.detail': 1, 'fb.smear': 0.5, 'g2.amount': 0.8 } },
+  { name: 'Fault Lines', tags: ['drop'], base: {
+      'g1.amount': 1.1, 'g1.type': 2, 'g1.scale': 0.9, 'g1.speed': 0.4, 'g1.detail': 0.7, 'g1.react': 1.6, 'g1.thick': 1.5, 'ly.x': -0.25, 'ly.y': 0.1,
+      'fb.decay': 0.86, 'fb.flow': 0.0015, 'fb.blur': 0.2, 'co.palette': 7, 'co.contrast': 1.45, 'co.grain': 0.14, 'co.halation': 0.25, 'co.dust': 0.5 },
+    mods: [['bassLfoBi', 'g1.angle', 0.08, { sm: 0.1 }], ['snare', 'co.chroma', 0.01], ['kick', 'fb.zoom', 0.012], ['harm', 'g1.detail', 0.3], ['phrase', 'g1.seed', 40]],
+    stamps: {},
+    calm: { 'g1.react': 0.3, 'g1.speed': 0.1, 'fb.decay': 0.93, 'co.exposure': 1.15 },
+    build: { 'g1.scale': 0.5, 'g1.speed': 1.6 } },
+  { name: 'Orbitals', tags: ['drop'], base: {
+      'g1.amount': 1.2, 'g1.type': 4, 'g1.scale': 1.15, 'g1.speed': 1, 'g1.detail': 0.6, 'g1.depth': 1.35, 'g1.angle': 0.3, 'g1.react': 1.2, 'g1.thick': 1.2,
+      'pt.amount': 0.45, 'pt.shape': 4, 'pt.size': 0.7, 'pt.attract': 2.5, 'pt.flow': 0.4, 'ly.x': 0.35, 'ly.y': 0.08,
+      'fb.decay': 0.88, 'fb.rot': 0.0015, 'co.palette': 3, 'co.bloom': 0.9, 'co.grain': 0.1, 'co.contrast': 1.3 },
+    mods: [['kick', 'co.exposure', 0.5], ['bassNote', 'g1.angle', 0.25, { d: 0.5 }], ['snare', 'pt.burst', 2], ['bassLfoBi', 'pt.wobble', 1]],
+    stamps: { snare: ['cross', 0.12, 0.25] },
+    calm: { 'g1.speed': 0.2, 'pt.amount': 0.2, 'fb.decay': 0.94, 'co.exposure': 1.15 },
+    build: { 'g1.speed': 3, 'pt.orbit': 2 } },
+  { name: 'Speedlines', tags: ['drop'], base: {
+      'g1.amount': 1.3, 'g1.type': 6, 'g1.detail': 0.7, 'g1.speed': 1.6, 'g1.react': 2, 'g1.thick': 1.2, 'g1.scale': 1,
+      'g2.amount': 0.25, 'g2.type': 2, 'g2.scale': 1.4, 'g2.speed': 0.3, 'g2.react': 1.2, 'ly.y': -0.1,
+      'fb.decay': 0.84, 'fb.smear': 0.3, 'fb.smearAng': 0, 'co.palette': 0, 'co.contrast': 1.5, 'co.grain': 0.14, 'co.dust': 0.5, 'co.weave': 0.0012 },
+    mods: [['kick', 'fb.smear', 0.4, { d: 0.15 }], ['snare', 'fb.mosh', 0.5, { d: 0.12 }], ['bassPitch', 'g1.angle', 0.3, { sm: 0.25 }], ['kick', 'co.exposure', 0.6]],
+    stamps: { snare: ['bar', 0.01, 0.12] },
+    calm: { 'g1.speed': 0.3, 'g1.amount': 0.55, 'fb.smear': 0.08, 'g2.amount': 0.1, 'fb.decay': 0.9 },
+    build: { 'g1.speed': 4, 'fb.smear': 0.7 } },
+  { name: 'Culture', tags: ['drop'], base: {
+      'g1.amount': 1.2, 'g1.type': 9, 'g1.thick': 1.2, 'g1.detail': 0.05, 'g1.react': 1,
+      'rd.feed': 0.052, 'rd.kill': 0.062, 'rd.speed': 1, 'rd.seed': 1, 'rd.scale': 1.3,
+      'fb.decay': 0.7, 'co.palette': 5, 'co.contrast': 1.4, 'co.grain': 0.12, 'co.exposure': 1.6, 'co.halation': 0.2 },
+    mods: [['bassLfo', 'rd.speed', 0.4], ['kick', 'co.exposure', 0.6], ['snare', 'co.invert', 0.35, { st: 'sDrop', d: 0.05 }], ['harm', 'rd.feed', 0.006]],
+    stamps: { kick: ['dot', 0.012, 0.1] },
+    calm: { 'rd.speed': 0.3, 'rd.seed': 0.2, 'co.exposure': 1.2 },
+    build: { 'rd.speed': 1.8, 'rd.kill': 0.062 } },
+  { name: 'Dot Screen', tags: ['drop'], base: {
+      'g1.amount': 1.3, 'g1.type': 7, 'g1.scale': 1, 'g1.detail': 0.6, 'g1.react': 1.6, 'g1.thick': 1.4, 'g1.speed': 1, 'g1.depth': 1,
+      'ly.x': -0.42, 'ly.y': 0.12, 'fb.decay': 0.6, 'co.palette': 1, 'co.contrast': 1.35, 'co.halation': 0.35, 'co.grain': 0.1, 'co.bloom': 0.8 },
+    mods: [['snare', 'co.slice', 0.4], ['bassLfo', 'g1.detail', 0.4], ['kick', 'co.exposure', 0.4], ['bassPitch', 'ly.x', 0.1, { sm: 0.3 }]],
+    stamps: {},
+    calm: { 'g1.react': 0.3, 'g1.detail': 0.4, 'fb.decay': 0.8 },
+    build: { 'g1.scale': 0.6, 'g1.react': 2.5 } },
+  { name: 'Slabs', tags: ['drop'], base: {
+      'g1.amount': 1.2, 'g1.type': 3, 'g1.scale': 1, 'g1.speed': 0.8, 'g1.detail': 0.3, 'g1.react': 1.2, 'g1.depth': 1, 'g1.thick': 1.3,
+      'ly.x': 0.25, 'ly.y': 0.18, 'fb.decay': 0.74, 'fd.amount': 0.18, 'fd.type': 0, 'fd.density': 160, 'fd.mask': 0.6,
+      'co.palette': 6, 'co.contrast': 1.45, 'co.grain': 0.12, 'co.scan': 0.2 },
+    mods: [['kick', 'co.exposure', 0.6], ['snare', 'fb.glitch', 0.45], ['energy', 'g1.speed', 0.8], ['bassLfoBi', 'g1.angle', 0.04, { sm: 0.1 }]],
+    stamps: { snare: ['col', 0.025, 0.14] },
+    calm: { 'g1.speed': 0.2, 'g1.react': 0.4, 'fb.decay': 0.88 },
+    build: { 'g1.speed': 3, 'g1.react': 2.4 } },
+  { name: 'Blob', tags: ['drop'], base: {
+      'sd.amount': 1.1, 'sd.scene': 4, 'sd.speed': 0.6, 'sd.glow': 1.1, 'sd.displace': 0.3, 'ly.x': -0.3, 'ly.y': 0.05,
+      'pt.amount': 0.55, 'pt.shape': 4, 'pt.size': 0.8, 'pt.attract': 3, 'fb.decay': 0.9, 'fb.flow': 0.002,
+      'co.palette': 3, 'co.contrast': 1.4, 'co.bloom': 0.9, 'co.grain': 0.12 },
+    mods: [['kick', 'sd.pulse', 1.6], ['bassLfo', 'sd.displace', 0.8], ['snare', 'pt.burst', 3], ['snare', 'co.chroma', 0.008], ['bassLfoBi', 'pt.wobble', 1.2]],
+    stamps: {},
+    calm: { 'sd.displace': 0.1, 'pt.amount': 0.25, 'fb.decay': 0.95 },
+    build: { 'sd.displace': 0.9, 'pt.orbit': 2 } },
+  { name: 'Gates', tags: ['drop'], base: {
+      'sd.amount': 1.15, 'sd.scene': 5, 'sd.speed': 2.2, 'sd.rep': 2.5, 'sd.glow': 1, 'sd.roll': 0.1, 'ly.x': 0.3, 'ly.y': -0.1,
+      'g2.amount': 0.35, 'g2.type': 6, 'g2.detail': 0.4, 'g2.speed': 2.5, 'fb.decay': 0.84, 'co.palette': 1, 'co.contrast': 1.45, 'co.grain': 0.12, 'co.halation': 0.3 },
+    mods: [['kick', 'sd.pulse', 1.2], ['kick', 'co.exposure', 0.6], ['snare', 'fb.mosh', 0.4, { d: 0.12 }], ['bassLfoBi', 'sd.roll', 0.3], ['energy', 'sd.speed', 1.5]],
+    stamps: { snare: ['frame', 0.25, 0.15] },
+    calm: { 'sd.speed': 0.3, 'g2.amount': 0, 'fb.decay': 0.92 },
+    build: { 'sd.speed': 5, 'g2.amount': 0.7 } },
+  { name: 'Filament', tags: ['breakdown'], base: {
+      'g1.amount': 0.9, 'g1.type': 8, 'g1.scale': 1, 'g1.speed': 0.3, 'g1.detail': 0.5, 'g1.react': 1, 'g1.depth': 0.9, 'g1.thick': 1.4,
+      'ly.x': 0.3, 'ly.y': -0.08, 'fb.decay': 0.9, 'fb.flow': 0.002, 'co.palette': 2, 'co.contrast': 1.3, 'co.grain': 0.12, 'co.exposure': 1.4 },
+    mods: [['harm', 'g1.amount', 0.4], ['bassLfoBi', 'g1.angle', 0.05, { sm: 0.3 }], ['stab', 'co.exposure', 0.3, { d: 0.4 }]],
+    stamps: {} },
   // ---- Breakdown-/Build-Presets (Director nimmt sie nur, wenn das aktuelle Preset keinen calm-Block hat oder im Modus «switch»)
   { name: 'Low Smoke', tags: ['breakdown'], base: {
       'fb.decay': 0.972, 'fb.flow': 0.005, 'fb.flowScale': 1.4, 'fb.flowSpeed': 0.05, 'fb.blur': 0.55, 'fb.zoom': -0.001, 'ly.y': -0.25,
@@ -1619,7 +1780,8 @@ const MOD_POOL = [
   ['harm', 'rb.amp', [0.15, 0.4]], ['harm', 'sd.displace', [0.2, 0.6]], ['sub', 'co.vignette', [-0.6, -0.2]], ['hat', 'fb.wave', [0.002, 0.006]], ['hat', 'co.grain', [0.02, 0.06]],
   ['bassLfo', 'fd.warp', [0.6, 1.5]], ['bassPitch', 'fd.density', [30, 80], { sm: 0.15 }], ['bassPitch', 'ly.y', [0.1, 0.3], { sm: 0.15 }], ['snare', 'fd.tear', [0.5, 1], { d: 0.12 }],
   ['hat', 'fd.flicker', [0.2, 0.5], { d: 0.04 }], ['harm', 'fd.thick', [0.08, 0.25]], ['hat', 'co.jitter', [0.2, 0.5]],
-  ['fill', 'fb.kaleidoN', [2, 4]], ['fill', 'co.flash', [0.3, 0.8]], ['drop', 'co.flash', [0.8, 1.4]], ['phrase', 'co.palShift', [-0.15, 0.15]], ['energy', 'sd.speed', [0.5, 2]], ['rndBar', 'fb.rot', [-0.004, 0.004]],
+  ['snare', 'fb.mosh', [0.3, 0.8], { d: 0.15 }], ['kick', 'fb.smear', [0.2, 0.5], { d: 0.15 }], ['bassLfoBi', 'g1.angle', [0.03, 0.1], { sm: 0.1 }], ['energy', 'g1.speed', [0.3, 1]],
+  ['bassLfo', 'g1.detail', [0.2, 0.5]], ['harm', 'g1.amount', [0.2, 0.5]], ['hat', 'g2.amount', [0.1, 0.3], { d: 0.05 }], ['bassNote', 'g1.angle', [0.15, 0.4], { d: 0.5 }], ['fill', 'co.flash', [0.3, 0.8]], ['drop', 'co.flash', [0.8, 1.4]], ['phrase', 'co.palShift', [-0.15, 0.15]], ['energy', 'sd.speed', [0.5, 2]], ['rndBar', 'fb.rot', [-0.004, 0.004]],
 ];
 </script>
 <script id="modsys">
@@ -1791,8 +1953,15 @@ function randomPreset(tag = 'drop', seed = Math.random() * 1e9 | 0) {
     const v = lerp(rnd[0], rnd[1], r()); base[id] = int ? Math.round(v) : v;
   }
   // mindestens ein Generator deutlich sichtbar
-  const gens = ['pt.amount', 'sd.amount', 'rb.amount'], lead = pick(gens);
-  for (const g of gens) base[g] = g === lead ? lerp(0.8, 1.3, r()) : (r() < 0.4 ? lerp(0.2, 0.6, r()) : 0);
+  // Generator-Slots bevorzugt (eigener Bildinhalt); Partikel/SDF/Ribbon seltener als Hauptsystem
+  const gens = ['g1.amount', 'g1.amount', 'g1.amount', 'pt.amount', 'sd.amount', 'rb.amount'], lead = pick(gens);
+  for (const g of ['g1.amount', 'pt.amount', 'sd.amount', 'rb.amount']) base[g] = g === lead ? lerp(0.9, 1.3, r()) : (r() < 0.3 ? lerp(0.2, 0.5, r()) : 0);
+  base['g2.amount'] = r() < 0.45 ? lerp(0.2, 0.5, r()) : 0;
+  if (base['g2.amount'] && base['g2.type'] === base['g1.type']) base['g2.type'] = (base['g1.type'] + 3) % 10;
+  if (base['g1.amount'] > 0.8) {   // Generator führt: scharf (wenig Nachleuchten), Felder nur als Beigabe, Belichtung zurückhaltend
+    if (base['g1.type'] !== 8 && base['g1.type'] !== 9) base['fb.decay'] = lerp(0.6, 0.86, r());
+    base['fd.amount'] = r() < 0.35 ? lerp(0.08, 0.3, r()) : 0; base['co.exposure'] = lerp(1.0, 1.6, r());
+  }
   if (tag === 'breakdown') { base['fb.decay'] = lerp(0.965, 0.988, r()); base['sd.speed'] = lerp(0.2, 0.6, r()); }
   const mods = [], used = new Set(), n = tag === 'drop' ? 5 + Math.floor(r() * 4) : 3 + Math.floor(r() * 2);
   for (let k = 0; k < 40 && mods.length < n; k++) {
@@ -1808,7 +1977,8 @@ function randomPreset(tag = 'drop', seed = Math.random() * 1e9 | 0) {
   if (r() < 0.3) stamps.stab = ['block', lerp(0.06, 0.2, r()), lerp(0.15, 0.35, r())];
   if (stamps.kick || stamps.snare) base['st.amount'] = lerp(0.6, 1.2, r());
   const calm = { 'fb.decay': lerp(0.94, 0.97, r()), 'st.amount': 0.2, 'co.exposure': lerp(1, 1.3, r()) };
-  for (const k of ['sd.speed', 'pt.flow', 'fd.warp']) if (base[k] !== undefined) calm[k] = base[k] * 0.25;
+  for (const k of ['sd.speed', 'pt.flow', 'fd.warp', 'g1.speed', 'g1.react']) if (base[k] !== undefined) calm[k] = base[k] * 0.25;
+  if (base['g2.amount']) calm['g2.amount'] = 0;
   const W1 = ['Vanta', 'Silt', 'Ash', 'Basalt', 'Tar', 'Ion', 'Static', 'Hollow', 'Low', 'Cinder', 'Slate', 'Void'];
   const W2 = ['Drift', 'Lattice', 'Pulse', 'Engine', 'Field', 'Swarm', 'Shear', 'Core', 'Bloom', 'Grid', 'Fold', 'Wake'];
   return { name: `${pick(W1)} ${pick(W2)} ·${(seed % 1000).toString().padStart(3, '0')}`, tags: [tag], base, mods, stamps, calm: tag === 'drop' ? calm : undefined, seed };
@@ -1822,13 +1992,18 @@ function randomPreset(tag = 'drop', seed = Math.random() * 1e9 | 0) {
 // ============================================================
 const WGSL_HEAD = () => `
 // n0 = Kamera-z (SDF), n1 = Master-Intensity, n2 = Bass-Tonhöhe 0..1, n3 = Bass-LFO bipolar
-struct Sys { res: vec2f, time: f32, aspect: f32, beat: f32, bar: f32, dt: f32, frame: f32, n0: f32, n1: f32, n2: f32, n3: f32 };
+// ek/es/eh = Kick/Snare/Hat-Hüllkurve, ck/cs/ch = Zähler, head = Schreibposition Audio-Verlauf, tk/ts = s seit Kick/Snare,
+// rph = Taktphase, bdur = Taktdauer s, lfo = Bass-LFO 0..1
+struct Sys { res: vec2f, time: f32, aspect: f32, beat: f32, bar: f32, dt: f32, frame: f32, n0: f32, n1: f32, n2: f32, n3: f32,
+  ek: f32, es: f32, eh: f32, ck: f32, cs: f32, ch: f32, head: f32, tk: f32, ts: f32, rph: f32, bdur: f32, lfo: f32,
+  sk: f32, ss: f32, rdInit: f32, pad: f32 };   // sk/ss = 1 im ersten Frame nach Kick/Snare, rdInit = Kultur neu anlegen
 struct Params { v: array<vec4f, ${NP4}> };
 const TAU = 6.2831853;
 ${PARAMS.map((p, i) => `const ${p[0].replace('.', '_').toUpperCase()}: u32 = ${i}u;`).join('\n')}
 fn pv(i: u32) -> f32 { return prm.v[i / 4u][i % 4u]; }
 fn hash21(p: vec2f) -> f32 { var q = fract(p * vec2f(123.34, 456.21)); q = q + dot(q, q + 45.32); return fract(q.x * q.y); }
 fn hash11(x: f32) -> f32 { return fract(sin(x * 127.1) * 43758.5453); }
+fn hash22(p: vec2f) -> vec2f { return vec2f(hash21(p), hash21(p + vec2f(19.19, 7.3))); }
 fn vnoise(p: vec2f) -> f32 {
   let i = floor(p); let f = fract(p); let w = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash21(i), hash21(i + vec2f(1.0, 0.0)), w.x), mix(hash21(i + vec2f(0.0, 1.0)), hash21(i + vec2f(1.0, 1.0)), w.x), w.y);
@@ -1859,6 +2034,13 @@ fn tgtPos(seed: f32) -> vec2f {
   if (sh == 0u) { return vec2f(cos(a + t), sin(a + t)) * sz * (1.0 + 0.04 * sin(seed * 913.0)); }
   if (sh == 1u) { return vec2f((seed * 2.0 - 1.0) * sys.aspect * 0.95, sin(seed * 40.0 + t * 2.0) * 0.02 * sz); }
   if (sh == 2u) { let g = floor(seed * 1024.0); return rot2(t * 0.2) * ((vec2f(g % 32.0, floor(g / 32.0)) / 31.0 * 2.0 - 1.0) * vec2f(sys.aspect, 1.0) * sz); }
+  if (sh == 4u) {   // Clifford-Attraktor: Form atmet mit dem Bass-LFO
+    let a1 = 1.6 + 0.3 * sin(sys.time * 0.05) + 0.25 * sys.n3; let b1 = -0.6 + 0.2 * cos(sys.time * 0.04);
+    var x = vec2f(seed * 2.0 - 1.0, fract(seed * 13.7) * 2.0 - 1.0);
+    let it = 8 + i32(fract(seed * 7.1) * 24.0);
+    for (var k = 0; k < it; k++) { x = vec2f(sin(a1 * x.y) - 1.2 * cos(a1 * x.x), sin(b1 * x.x) + 1.6 * cos(b1 * x.y)); }
+    return rot2(t * 0.1) * x * sz * vec2f(sys.aspect * 0.3, 0.32);
+  }
   return vec2f(sin(3.0 * a + t), sin(4.0 * a)) * sz * vec2f(sys.aspect * 0.8, 1.0);
 }`;
 const WGSL_COMPUTE = `${BIND_SP}
@@ -1982,6 +2164,7 @@ fn stampsVal(p: vec2f) -> f32 {
 const WGSL_SDF = `${BIND_SP}
 fn sdBox(p: vec3f, b: vec3f) -> f32 { let q = abs(p) - b; return length(max(q, vec3f(0.0))) + min(max(q.x, max(q.y, q.z)), 0.0); }
 fn modv(x: vec3f, c: f32) -> vec3f { return x - c * floor(x / c) - c * 0.5; }
+fn smin(a: f32, b: f32, k: f32) -> f32 { let h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0); return mix(b, a, h) - k * h * (1.0 - h); }
 fn scene(p0: vec3f, zc: f32) -> f32 {
   let sc = u32(round(pv(SD_SCENE))); let c = pv(SD_REP); let dsp = pv(SD_DISPLACE); let pul = pv(SD_PULSE);
   var p = p0;
@@ -2001,6 +2184,23 @@ fn scene(p0: vec3f, zc: f32) -> f32 {
   if (sc == 2u) {
     let q = modv(p, c); let th = 0.03 * (1.0 + pul * 2.0) + dsp * 0.05 * sin(p.z * 2.0 + sys.time * 3.0);
     return min(min(length(q.xy), length(q.yz)), length(q.xz)) - th;
+  }
+  if (sc == 4u) {   // Blob: verschmelzende Kugeln, Haut zittert mit Bass/Kick
+    var q = p - vec3f(0.0, 0.0, zc + 4.2);
+    let rb = rot2(sys.time * 0.21); let xz = rb * q.xz; q = vec3f(xz.x, q.y, xz.y);
+    var d = 1e9;
+    for (var i = 0; i < 6; i++) {
+      let fi = f32(i);
+      let cc = vec3f(sin(sys.time * 0.7 + fi * 1.3), cos(sys.time * 0.53 + fi * 2.1), sin(sys.time * 0.41 + fi * 0.7)) * (0.9 + dsp * 0.6);
+      d = smin(d, length(q - cc) - (0.42 + 0.12 * pul), 0.55);
+    }
+    return d + sin(q.x * 7.0 + sys.time * 2.0) * sin(q.y * 6.0) * sin(q.z * 5.0) * 0.04 * (dsp + pul);
+  }
+  if (sc == 5u) {   // Gates: Korridor aus schief stehenden Rahmen
+    var q = p; let cz = floor(q.z / c); q.z = q.z - c * cz - c * 0.5;
+    let rg = rot2(hash11(cz) * 0.4 - 0.2 + dsp * 0.3 * sin(cz + sys.time)); let xy = rg * q.xy; q = vec3f(xy, q.z);
+    let w = 1.6 + 0.4 * hash11(cz * 3.1); let h = 1.0 + 0.3 * hash11(cz * 5.7);
+    return max(sdBox(q, vec3f(w, h, 0.03 + 0.03 * pul)), -sdBox(q, vec3f(w - 0.06, h - 0.06, 0.2)));
   }
   var q = p - vec3f(0.0, 0.0, zc + 4.6);
   let rr = rot2(sys.time * 0.3); let xz = rr * q.xz; q = vec3f(xz.x, q.y, xz.y);
@@ -2064,11 +2264,20 @@ fn ops(p: vec2f, uvy: f32) -> vec2f {
   let ka = abs(fract(atan2(p0.y, p0.x) / seg + 0.5) - 0.5) * seg;
   let qk = ops(vec2f(cos(ka), sin(ka)) * r0, in.uv.y);
   let qm = ops(vec2f(abs(p0.x), p0.y), in.uv.y);
-  let uv = toUV(q + f); let px = 1.0 / sys.res;
+  var uv = toUV(q + f); let px = 1.0 / sys.res;
+  // Datamosh: Blöcke mit eigenem Versatz, Muster wechselt mit jeder Snare (Versatz summiert sich im Feedback zu Schlieren)
+  let bs = vec2f(mix(8.0, 72.0, pv(FB_MOSHSIZE))) / sys.res;
+  let bid = floor(in.uv / bs);
+  uv += (hash22(bid + vec2f(sys.cs * 7.1, sys.cs * 3.3)) - 0.5) * bs * 1.5 * pv(FB_MOSH) * step(0.55, hash21(bid * 1.7 + sys.cs));
   let cC = textureSample(prev, samp, uv).rgb;
   let cA = (textureSample(prev, samp, uv + vec2f(px.x, 0.0)).rgb + textureSample(prev, samp, uv - vec2f(px.x, 0.0)).rgb
           + textureSample(prev, samp, uv + vec2f(0.0, px.y)).rgb + textureSample(prev, samp, uv - vec2f(0.0, px.y)).rgb) * 0.25;
   var col = mix(cC, cA, pv(FB_BLUR)) + (cC - cA) * pv(FB_SHARPEN);
+  // Smear: helle Stellen ziehen Streifen in eine Richtung (Pixel-Sort-Anmutung)
+  let sdir = vec2f(cos(pv(FB_SMEARANG)), sin(pv(FB_SMEARANG))) * px * 36.0 * pv(FB_SMEAR);
+  var sm = col;
+  for (var k = 1; k <= 4; k++) { sm = max(sm, textureSample(prev, samp, uv - sdir * f32(k)).rgb * (1.0 - f32(k) * 0.13)); }
+  col = mix(col, sm, min(1.0, pv(FB_SMEAR) * 3.0) * 0.85);
   col = mix(col, textureSample(prev, samp, toUV(qk + f)).rgb, pv(FB_KALEIDO));
   col = mix(col, textureSample(prev, samp, toUV(qm + f)).rgb, pv(FB_MIRROR));
   // Farbdrehung im Feedback (um die Grauachse)
@@ -2132,6 +2341,278 @@ const WGSL_COMP = `${BIND_SP}
   return vec4f(max(col, vec3f(0.0)), 1.0);
 }`;
 
+// Generator-Layer (P2.7): zwei Slots, je ein Bildsystem, gezeichnet aus dem Audio-Verlauf (Textur 256 × 8:
+// Zeilen 0–6 = Bänder Sub … Hats, Zeile 7 = Kick/Snare/Hat-Hüllkurve + Bass-LFO; 30 Spalten/s ≈ 8.5 s).
+const WGSL_GEN = `${BIND_SP}
+@group(0) @binding(2) var sampR: sampler;
+@group(0) @binding(3) var histT: texture_2d<f32>;
+@group(0) @binding(4) var rdT: texture_2d<f32>;
+const HSEC = 8.5;
+fn hb(row: f32, age: f32) -> vec4f {
+  let u = (sys.head - clamp(age, 0.0, 1.0) * 254.0) / 256.0;
+  return textureSampleLevel(histT, sampR, vec2f(u, (row + 0.5) / 8.0), 0.0);
+}
+// Spektrum an Position x (0 = Sub … 1 = Hats) zum Alter age (0 = jetzt … 1 = vor 8.5 s)
+fn spec(x: f32, age: f32) -> f32 {
+  let r = clamp(x, 0.0, 1.0) * 6.0; let r0 = floor(r);
+  return mix(hb(r0, age).r, hb(min(r0 + 1.0, 6.0), age).r, r - r0);
+}
+fn gp(s: u32, k: u32) -> f32 { return pv(G1_AMOUNT + s * 10u + k); }
+fn aa(d: f32, w: f32) -> f32 { return 1.0 - smoothstep(0.0, max(w, 1e-5), abs(d)); }
+fn PX() -> f32 { return 2.0 / sys.res.y; }
+
+// 0 TERRAIN – Drahtgitter-Landschaft aus dem Spektrum, fliegt auf den Betrachter zu (verdeckte Linien entfernt)
+fn gTerrain(s: u32, p: vec2f) -> f32 {
+  let f = focal(); let sc = gp(s, 2u); let sp = gp(s, 3u); let det = gp(s, 4u); let re = gp(s, 5u); let th = gp(s, 7u);
+  let D = 0.9 * max(0.2, gp(s, 8u));
+  let q = rot2(gp(s, 6u)) * (p - vec2f(f.x, f.y + 0.12));
+  let travel = sys.time * sp * 4.7; let fr = fract(travel); let base = floor(travel);
+  var ymax = -10.0; var col = 0.0; let px = PX();
+  for (var k = 0; k < 44; k++) {
+    let u = (f32(k) + 1.0 - fr) / 44.0;               // 0 = nah … 1 = fern
+    let z = 0.5 + u * 11.0;
+    let xw = q.x * z / D;
+    let age = (1.0 - u) * 44.0 / max(0.2, abs(sp) * 4.7 * HSEC);
+    let x01 = xw / (3.2 * sc) + 0.5;
+    let rid = f32(k) - base;
+    var h = spec(x01, age) * (0.9 + re * 0.8 * hb(7.0, age).r) * smoothstep(-0.15, 0.1, x01) * smoothstep(1.15, 0.9, x01);
+    h += (vnoise(vec2f(xw * 1.7, rid * 0.61)) - 0.5) * det * 0.5;
+    let ys = (h * 1.3 - 1.0) * D / z;
+    if (q.y < ymax) { break; }                       // unter der Silhouette weiter vorne: verdeckt
+    if (ys > ymax) {
+      let w = px * th * (0.6 + 1.2 / z);
+      let fade = smoothstep(1.0, 0.7, u) * smoothstep(0.0, 0.06, u);
+      col = max(col, aa(q.y - ys, w) * fade * (0.35 + 0.9 * h));
+      ymax = ys;
+    }
+  }
+  return col;
+}
+
+// 1 MATRIX – Spektrogramm als Zellen-Raster, läuft vom Fokus nach links weg; Snare versetzt Spalten
+fn gMatrix(s: u32, p: vec2f) -> f32 {
+  let f = focal(); let q = rot2(gp(s, 6u)) * (p - f);
+  let rows = 7.0 * max(1.0, round(1.0 + gp(s, 4u) * 3.0)); let cell = 0.055 * gp(s, 2u);
+  let H = rows * cell;
+  if (abs(q.y) > H * 0.5 || q.x > 0.0) { return 0.0; }
+  let c = floor(-q.x / cell); let r = floor((q.y + H * 0.5) / cell);
+  let glitch = step(0.9, hash11(c * 3.7 + sys.cs * 11.0)) * sys.es * gp(s, 5u);
+  let age = (c + 0.5) / 72.0 / max(0.1, abs(gp(s, 3u)));
+  if (age > 1.0) { return 0.0; }
+  var lvl = spec((r + 0.5) / rows, age);
+  lvl = floor(lvl * 5.0) / 5.0;
+  let lc = fract(vec2f(-q.x, q.y + H * 0.5) / cell) - 0.5;
+  let gap = 0.5 - 0.06 * gp(s, 7u);
+  let box = step(abs(lc.x), gap) * step(abs(lc.y), gap);
+  let hot = 1.0 - age * 0.7;
+  return box * mix(lvl, 1.0 - lvl, glitch) * hot * (0.6 + 0.6 * hb(7.0, age).r * gp(s, 5u));
+}
+
+// 2 SHARDS – Voronoi-Bruchstücke; Kick/Snare entzünden zufällige Zellen, Kanten folgen dem Bass
+fn voro(x: vec2f, t: f32) -> vec3f {
+  let n = floor(x); let fr = fract(x);
+  var md = 8.0; var mr = vec2f(0.0); var mg = vec2f(0.0);
+  for (var j = -1; j <= 1; j++) { for (var i = -1; i <= 1; i++) {
+    let g = vec2f(f32(i), f32(j)); let o = 0.5 + 0.45 * sin(t + TAU * hash22(n + g));
+    let r = g + o - fr; let d = dot(r, r);
+    if (d < md) { md = d; mr = r; mg = g; }
+  } }
+  var ed = 8.0;
+  for (var j = -2; j <= 2; j++) { for (var i = -2; i <= 2; i++) {
+    let g = mg + vec2f(f32(i), f32(j)); let o = 0.5 + 0.45 * sin(t + TAU * hash22(n + g));
+    let r = g + o - fr;
+    if (dot(mr - r, mr - r) > 1e-5) { ed = min(ed, dot(0.5 * (mr + r), normalize(r - mr))); }
+  } }
+  return vec3f(sqrt(md), ed, hash21(n + mg));
+}
+fn gShards(s: u32, p: vec2f) -> f32 {
+  let f = focal(); let k = 2.5 / gp(s, 2u);
+  let q = rot2(gp(s, 6u)) * (p - f) * k;
+  let v = voro(q + gp(s, 9u), sys.time * gp(s, 3u) * 0.3);
+  let re = gp(s, 5u);
+  let edge = aa(v.y, PX() * k * gp(s, 7u) * 0.7) * (0.25 + 0.75 * sys.lfo * gp(s, 4u) + 0.6 * sys.es * re);
+  let fk = step(0.86, hash11(v.z * 71.0 + sys.ck)) * sys.ek * re;
+  let fs = step(0.82, hash11(v.z * 37.0 + sys.cs * 1.7)) * sys.es * re;
+  let face = (fk * 0.5 + fs * 0.8) * (1.0 - v.x * 0.8);
+  return edge + face;
+}
+
+// 3 SLABS – Reihen schmaler Platten in Perspektive, Höhe aus einem Band ihres Zeitpunkts; Kanten leuchten
+fn gSlabs(s: u32, p: vec2f) -> f32 {
+  let f = focal(); let D = 0.9 * max(0.2, gp(s, 8u)); let sp = gp(s, 3u);
+  let q = rot2(gp(s, 6u)) * (p - vec2f(f.x, f.y + 0.05));
+  let travel = sys.time * sp * 2.5; let fr = fract(travel); let base = floor(travel); let px = PX();
+  let spacing = 0.9 / gp(s, 2u); let wid = 0.12 + 0.3 * gp(s, 4u); let re = gp(s, 5u); let th = gp(s, 7u);
+  for (var k = 0; k < 26; k++) {
+    let u = (f32(k) + 1.0 - fr) / 26.0; let z = 0.7 + u * 13.0;
+    let ground = -D / z;
+    if (q.y < ground) { return 0.0; }
+    let xw = q.x * z / D; let i = floor(xw / spacing); let loc = fract(xw / spacing) - 0.5;
+    if (abs(loc) < wid) {
+      let rid = f32(k) - base;
+      let age = (1.0 - u) * 26.0 / max(0.2, abs(sp) * 2.5 * HSEC);
+      let b = hash21(vec2f(i, rid) + gp(s, 9u));
+      let hgt = 0.15 + spec(b, age) * 2.2 * (0.8 + re * 0.6 * hb(7.0, age).r);
+      let top = (hgt - 1.0) * D / z;
+      if (q.y < top) {
+        let fade = smoothstep(1.0, 0.75, u);
+        let eX = (wid - abs(loc)) * spacing * D / z; let eT = top - q.y;
+        return (max(aa(eX, px * th), aa(eT, px * th * 1.5)) * 0.9 + 0.025) * fade;
+      }
+    }
+  }
+  return 0.0;
+}
+
+// 4 ORBITS – exzentrische Bahnen, Bogenstücke drehen im Beat-Raster, Länge aus ihrem Band; Snare zündet Bahnen
+fn gOrbits(s: u32, p: vec2f) -> f32 {
+  let f = focal(); var q = rot2(gp(s, 6u)) * (p - f); q.y /= max(0.2, 1.0 - 0.65 * clamp(gp(s, 8u) - 0.5, 0.0, 1.0));
+  let sc = gp(s, 2u); let n = 3.0 + floor(gp(s, 4u) * 9.0); let re = gp(s, 5u);
+  let r = length(q) / sc; let a01 = atan2(q.y, q.x) / TAU + 0.5;
+  let rr = (r - 0.12) / 0.075; let i = round(rr);
+  if (i < 0.0 || i >= n) { return 0.0; }
+  let line = aa((rr - i) * 0.075 * sc, PX() * gp(s, 7u));
+  let hi = hash11(i * 1.31 + gp(s, 9u));
+  let rot = sys.beat * gp(s, 3u) * (0.0625 + 0.0625 * floor(hi * 4.0)) * select(-1.0, 1.0, hi > 0.5);
+  let m = 1.0 + floor(hash11(i * 3.3) * 4.0);
+  let lvl = spec(i / n, 0.0);
+  let arc = 0.08 + 0.7 * lvl * (0.7 + 0.5 * re * sys.ek);
+  let on = step(fract(a01 * m + rot), arc);
+  let tick = aa(fract(a01 * 96.0) - 0.5, 0.06) * 0.18;
+  let blip = step(0.7, hash11(i * 5.1 + sys.cs)) * sys.es * re;
+  return line * (on * (0.35 + 0.65 * lvl) + tick + blip);
+}
+
+// 5 SONAR – Abtaststrahl läuft einmal pro Takt (× Tempo); hinter ihm das Spektrum der letzten Takte in Polarform
+fn gSonar(s: u32, p: vec2f) -> f32 {
+  let f = focal(); let q = rot2(gp(s, 6u)) * (p - f); let sc = gp(s, 2u);
+  let r = length(q) / sc;
+  if (r > 1.05) { return 0.0; }
+  let a01 = fract(atan2(q.y, q.x) / TAU + 1.0);
+  let spd = max(0.05, abs(gp(s, 3u)));
+  let sweep = fract(sys.bar * spd);
+  let behind = fract(sweep - a01);
+  let age = behind / spd * sys.bdur / HSEC;
+  let v = spec(r, age); let re = gp(s, 5u);
+  let trail = exp(-behind * (2.0 + 6.0 * (1.0 - gp(s, 4u))));
+  var c = smoothstep(0.12, 0.75, v) * trail * 1.5;
+  c += aa(behind * r * TAU * sc, PX() * gp(s, 7u) * 1.5) * 0.7 * step(r, 1.0);
+  c += aa(fract(r * 4.0 + 0.5) - 0.5, 0.012 / sc) * 0.06 * step(r, 1.0);
+  let ev = hb(7.0, age);
+  c += (ev.r * aa(r - 0.06, 0.03) + ev.g * aa(r - 1.0, 0.02)) * trail * re;
+  return c;
+}
+
+// 6 STREAKS – Datenspuren auf Bahnen, Geschwindigkeit/Länge aus ihrem Band, Kick dehnt sie
+fn gStreaks(s: u32, p: vec2f) -> f32 {
+  let f = focal(); let q = rot2(gp(s, 6u)) * (p - f);
+  let lanes = 14.0 + floor(gp(s, 4u) * 70.0); let lh = 2.4 / lanes;
+  let lane = floor(q.y / lh); let ly = (fract(q.y / lh) - 0.5) * lh;
+  let rnd = hash11(lane * 1.7 + gp(s, 9u));
+  if (rnd < 0.35) { return 0.0; }
+  let lvl = spec(rnd, 0.0); let re = gp(s, 5u);
+  let vel = (0.4 + rnd * 2.5) * gp(s, 3u) * select(-1.0, 1.0, hash11(lane * 9.1) > 0.4);
+  let period = 0.6 + 2.0 * hash11(lane * 4.3); let x = (q.x * gp(s, 2u) + sys.time * vel) / period;
+  let seg = clamp(0.06 + lvl * 0.5 * (1.0 + re * 1.5 * sys.ek), 0.0, 0.95);
+  let fx = fract(x + hash11(floor(x) + lane));
+  let on = step(fx, seg) * smoothstep(0.0, seg, fx);
+  return on * aa(ly, PX() * gp(s, 7u) * 1.2) * (0.45 + 1.2 * lvl);
+}
+
+// 7 DOTS – Punktraster (LED/Halbton); Kick und Snare schicken Wellen vom Fokus aus, Grundmuster aus dem Spektrum
+fn gDots(s: u32, p: vec2f) -> f32 {
+  let f = focal(); let q = rot2(gp(s, 6u)) * (p - f);
+  let cell = 0.035 * gp(s, 2u); let g = floor(q / cell); let c = (fract(q / cell) - 0.5) * cell;
+  let gc = (g + 0.5) * cell; let d = length(gc); let re = gp(s, 5u); let sp = max(0.1, gp(s, 3u));
+  let wk = exp(-abs(d - sys.tk * 1.6 * sp) * 9.0) * exp(-sys.tk * 1.4);
+  let ws = exp(-abs(d - sys.ts * 2.6 * sp) * 14.0) * exp(-sys.ts * 2.0);
+  let reach = 1.2 * gp(s, 8u) + 0.2;
+  let base = smoothstep(0.25, 0.85, spec(clamp(d / reach, 0.0, 1.0), d * 0.05)) * gp(s, 4u);
+  var lvl = (base + (wk * 0.9 + ws * 0.7) * re) * smoothstep(1.3, 0.3, d / reach);
+  lvl = floor(clamp(lvl, 0.0, 1.0) * 4.0 + 0.5) / 4.0;
+  return smoothstep(PX() * 1.2, 0.0, length(c) - cell * 0.4 * lvl * gp(s, 7u) / 1.4) * step(0.01, lvl) * (0.5 + 0.5 * lvl);
+}
+
+// 8 FILAMENT – Faser-Struktur entlang eines langsamen Strömungsfelds (Line Integral Convolution); Bass kämmt das Feld
+fn fil(x: vec2f, t: f32, w: f32) -> vec2f {
+  return normalize(vec2f(sin(x.y * 1.3 + t * 0.31) + 0.6 * sin(x.x * 0.7 - t * 0.17) + w, cos(x.x * 1.1 - t * 0.23) + 0.5 * cos(x.y * 2.1 + t * 0.13)) + 1e-4);
+}
+fn gFilament(s: u32, p: vec2f) -> f32 {
+  let f = focal(); let q = rot2(gp(s, 6u)) * (p - f) * (1.5 / gp(s, 2u));
+  let t = sys.time * gp(s, 3u); let w = (sys.lfo - 0.5) * 1.6 * gp(s, 5u);
+  let fq = 40.0 + 80.0 * gp(s, 4u);
+  var a = q; var b = q; var acc = 0.0;
+  for (var k = 0; k < 10; k++) {
+    a += fil(a, t, w) * 0.022; b -= fil(b, t, w) * 0.022;
+    acc += vnoise(a * fq + gp(s, 9u)) + vnoise(b * fq + gp(s, 9u));
+  }
+  acc = (acc / 20.0 - 0.5) / 0.07;                      // Mittel aus 20 Rauschwerten: normieren, sonst flau
+  let lvl = 0.5 + 0.8 * spec(0.75, 0.0);
+  return pow(smoothstep(0.3, 2.0, acc), 0.6 + 0.6 / gp(s, 7u)) * lvl * smoothstep(1.6, 0.4, length(p - f) / (1.0 + gp(s, 8u)));
+}
+
+// 9 CULTURE – Reaction-Diffusion (Gray-Scott): wächst mit dem Bass, Kick/Snare impfen; gezeigt werden die Wachstumsränder
+fn gCulture(s: u32, uv: vec2f) -> f32 {
+  let d = vec2f(textureDimensions(rdT)); let e = 1.0 / d;
+  let c = textureSampleLevel(rdT, sampR, uv, 0.0).g;
+  let gx = textureSampleLevel(rdT, sampR, uv + vec2f(e.x, 0.0), 0.0).g - textureSampleLevel(rdT, sampR, uv - vec2f(e.x, 0.0), 0.0).g;
+  let gy = textureSampleLevel(rdT, sampR, uv + vec2f(0.0, e.y), 0.0).g - textureSampleLevel(rdT, sampR, uv - vec2f(0.0, e.y), 0.0).g;
+  let edge = clamp(length(vec2f(gx, gy)) * 6.0 * gp(s, 7u), 0.0, 1.0);
+  return mix(edge, smoothstep(0.18, 0.4, c), gp(s, 4u) * 0.6) * (0.6 + 0.6 * gp(s, 5u) * sys.ek);
+}
+
+fn gen(s: u32, p: vec2f, uv: vec2f) -> f32 {
+  let ty = u32(round(gp(s, 1u)));
+  switch ty {
+    case 0u: { return gTerrain(s, p); }
+    case 1u: { return gMatrix(s, p); }
+    case 2u: { return gShards(s, p); }
+    case 3u: { return gSlabs(s, p); }
+    case 4u: { return gOrbits(s, p); }
+    case 5u: { return gSonar(s, p); }
+    case 6u: { return gStreaks(s, p); }
+    case 7u: { return gDots(s, p); }
+    case 8u: { return gFilament(s, p); }
+    default: { return gCulture(s, uv); }
+  }
+}
+@fragment fn fs(in: VO) -> @location(0) vec4f {
+  let p = vec2f((in.uv.x * 2.0 - 1.0) * sys.aspect, 1.0 - in.uv.y * 2.0);
+  var c = 0.0;
+  if (gp(0u, 0u) > 0.001) { c += gen(0u, p, in.uv) * gp(0u, 0u); }
+  if (gp(1u, 0u) > 0.001) { c += gen(1u, p, in.uv) * gp(1u, 0u); }
+  return vec4f(vec3f(c * 0.6), 1.0);
+}`;
+
+// Reaction-Diffusion-Schritt (Gray-Scott). Gespeichert: r = 1 − A (damit «gelöscht» = A 1), g = B.
+const WGSL_RD = `${BIND_SP}
+@group(0) @binding(2) var samp: sampler;
+@group(0) @binding(3) var prevT: texture_2d<f32>;
+@fragment fn fs(in: VO) -> @location(0) vec4f {
+  let d = vec2f(textureDimensions(prevT)); let e = pv(RD_SCALE) / d;
+  let c0 = textureSampleLevel(prevT, samp, in.uv, 0.0).rg;
+  var lap = -c0;
+  lap += 0.2 * (textureSampleLevel(prevT, samp, in.uv + vec2f(e.x, 0.0), 0.0).rg + textureSampleLevel(prevT, samp, in.uv - vec2f(e.x, 0.0), 0.0).rg
+              + textureSampleLevel(prevT, samp, in.uv + vec2f(0.0, e.y), 0.0).rg + textureSampleLevel(prevT, samp, in.uv - vec2f(0.0, e.y), 0.0).rg);
+  lap += 0.05 * (textureSampleLevel(prevT, samp, in.uv + e, 0.0).rg + textureSampleLevel(prevT, samp, in.uv - e, 0.0).rg
+              + textureSampleLevel(prevT, samp, in.uv + vec2f(e.x, -e.y), 0.0).rg + textureSampleLevel(prevT, samp, in.uv + vec2f(-e.x, e.y), 0.0).rg);
+  let A = 1.0 - c0.r; let B = c0.g; let lA = -lap.r; let lB = lap.g;
+  let feed = pv(RD_FEED) + (sys.lfo - 0.5) * 0.006; let kill = pv(RD_KILL);
+  let k = pv(RD_SPEED);
+  let abb = A * B * B;
+  var nA = A + (1.0 * lA - abb + feed * (1.0 - A)) * k;
+  var nB = B + (0.5 * lB + abb - (kill + feed) * B) * k;
+  // Impfen: frischer Kick / frische Snare setzt einen Tropfen an eine zufällige Stelle
+  let p = (in.uv - 0.5) * vec2f(sys.aspect, 1.0);
+  let sk = (vec2f(hash11(sys.ck * 1.37), hash11(sys.ck * 2.91)) - 0.5) * vec2f(sys.aspect, 1.0) * 0.9;
+  let ss = (vec2f(hash11(sys.cs * 3.17 + 0.5), hash11(sys.cs * 5.03 + 0.2)) - 0.5) * vec2f(sys.aspect, 1.0) * 0.9;
+  let fresh = pv(RD_SEED);
+  nB += step(length(p - sk), 0.035) * sys.sk * fresh + step(length(p - ss), 0.05) * sys.ss * fresh;
+  nB += step(0.99999, hash21(in.uv * d + fract(sys.time * 0.731) * 97.0)) * 0.8 * fresh;   // vereinzelte Sporen, damit die Kultur nie ganz ausstirbt
+  if (sys.rdInit > 0.5) { nA = 1.0; nB = step(0.985, hash21(floor(in.uv * 48.0) + 3.7)) * step(length(fract(in.uv * 48.0) - 0.5), 0.35); }
+  return vec4f(1.0 - clamp(nA, 0.0, 1.0), clamp(nB, 0.0, 1.0), 0.0, 1.0);
+}`;
+
 class Engine {
   async init(canvas, nParticles) {
     if (!navigator.gpu) throw new Error('WebGPU nicht verfügbar (navigator.gpu fehlt)');
@@ -2148,7 +2629,7 @@ class Engine {
       if (err.length) throw new Error(`WGSL ${name}: ` + err.map(e => `${e.lineNum}:${e.linePos} ${e.message}`).join(' | '));
       return m;
     };
-    const [mC, mP, mR, mS, mW, mB, mO, mF] = await Promise.all([['compute', WGSL_COMPUTE], ['points', WGSL_POINTS], ['ribbon', WGSL_RIBBON], ['sdf', WGSL_SDF], ['warp', WGSL_WARP], ['bloom', WGSL_BLOOM], ['comp', WGSL_COMP], ['field', WGSL_FIELD]].map(([n, c]) => mk(n, c)));
+    const [mC, mP, mR, mS, mW, mB, mO, mF, mG, mRd] = await Promise.all([['compute', WGSL_COMPUTE], ['points', WGSL_POINTS], ['ribbon', WGSL_RIBBON], ['sdf', WGSL_SDF], ['warp', WGSL_WARP], ['bloom', WGSL_BLOOM], ['comp', WGSL_COMP], ['field', WGSL_FIELD], ['gen', WGSL_GEN], ['rd', WGSL_RD]].map(([n, c]) => mk(n, c)));
     const add = { color: { srcFactor: 'one', dstFactor: 'one', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one', operation: 'add' } };
     const F16 = 'rgba16float';
     const rp = (m, fs, fmt, vs = 'vsFull', topo = 'triangle-list', blend) => dev.createRenderPipeline({ layout: 'auto', vertex: { module: m, entryPoint: vs },
@@ -2157,6 +2638,8 @@ class Engine {
     this.pPoints = rp(mP, 'fs', F16, 'vs', 'point-list', add);
     this.pRibbon = rp(mR, 'fs', F16, 'vs', 'triangle-strip', add);
     this.pField = rp(mF, 'fs', F16, 'vsFull', 'triangle-list', add);
+    this.pGen = rp(mG, 'fs', F16, 'vsFull', 'triangle-list', add);
+    this.pRd = rp(mRd, 'fs', F16);
     this.pSdf = rp(mS, 'fs', F16); this.pWarp = rp(mW, 'fs', F16); this.pBloom = rp(mB, 'fs', F16); this.pComp = rp(mO, 'fs', this.format);
     // Probe: dasselbe Composite in 64×36 rgba8 → Readback für Qualitätscheck (Randomizer, Editor)
     this.pProbe = rp(mO, 'fs', 'rgba8unorm');
@@ -2164,7 +2647,10 @@ class Engine {
     this.probeBuf = dev.createBuffer({ size: 256 * 36, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
     this.probeReq = null; this.probeBusy = false; this.probePrev = null;
     const U = GPUBufferUsage;
-    this.sysBuf = dev.createBuffer({ size: 64, usage: U.UNIFORM | U.COPY_DST });
+    this.sysBuf = dev.createBuffer({ size: 112, usage: U.UNIFORM | U.COPY_DST });
+    // Audio-Verlauf: 256 Spalten (30/s ≈ 8.5 s) × 8 Zeilen, rgba8, in U wiederholend gelesen (Ringpuffer)
+    this.histTex = dev.createTexture({ size: [256, 8], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+    this.sampR = dev.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'repeat', addressModeV: 'clamp-to-edge' });
     this.prmBuf = dev.createBuffer({ size: NP4 * 16, usage: U.UNIFORM | U.COPY_DST });
     this.histBuf = dev.createBuffer({ size: 1024, usage: U.UNIFORM | U.COPY_DST });
     this.stampBuf = dev.createBuffer({ size: 512, usage: U.UNIFORM | U.COPY_DST });
@@ -2184,7 +2670,7 @@ class Engine {
     this.bgRibbon = bg(this.pRibbon, [...this.sp, { buffer: this.histBuf }]);
     this.bgSdf = bg(this.pSdf, this.sp);
     this.bgField = bg(this.pField, [...this.sp, { buffer: this.stampBuf }, { buffer: this.histBuf }]);
-    this.sys = new Float32Array(16); this.cur = 0; this.frameN = 0; this.camZ = 0;
+    this.sys = new Float32Array(28); this.cur = 0; this.frameN = 0; this.camZ = 0; this.rdCur = 0;
   }
   // Palette (5 Farbstopps, #rrggbb) in Zeile row der Gradient-Map-Textur schreiben – live, ohne Neustart
   setPalette(row, stops) {
@@ -2207,9 +2693,12 @@ class Engine {
     if (this.w === w && this.h === h) return;
     this.w = w; this.h = h; this.canvas.width = w; this.canvas.height = h;
     const T = GPUTextureUsage, mkT = (tw, th) => this.dev.createTexture({ size: [Math.max(1, tw | 0), Math.max(1, th | 0)], format: 'rgba16float', usage: T.RENDER_ATTACHMENT | T.TEXTURE_BINDING | T.COPY_SRC });
-    [...(this.fb || []), this.inj, this.sdf, this.bloom].forEach(t => t && t.destroy());
+    [...(this.fb || []), ...(this.rd || []), this.inj, this.sdf, this.bloom].forEach(t => t && t.destroy());
     this.fb = [mkT(w, h), mkT(w, h)]; this.inj = mkT(w, h); this.sdf = mkT(w / 2, h / 2); this.bloom = mkT(w / 4, h / 4);
+    this.rd = [mkT(w / 2, h / 2), mkT(w / 2, h / 2)];
     const v = t => t.createView();
+    this.bgRd = this.rd.map(t => this.bg(this.pRd, [...this.sp, this.samp, v(t)]));
+    this.bgGen = this.rd.map(t => this.bg(this.pGen, [...this.sp, this.sampR, v(this.histTex), v(t)]));
     this.bgWarp = this.fb.map(t => this.bg(this.pWarp, [...this.sp, this.samp, v(t), v(this.inj), v(this.sdf)]));
     this.bgBloom = this.fb.map(t => this.bg(this.pBloom, [...this.sp, this.samp, v(t)]));
     this.bgComp = this.fb.map(t => this.bg(this.pComp, [...this.sp, this.samp, v(t), v(this.bloom), v(this.palTex)]));
@@ -2218,14 +2707,26 @@ class Engine {
   frame(params, t, dt, hist, stamps, ex) {
     const dev = this.dev, s = this.sys, q = dev.queue;
     this.camZ += dt * params[PI['sd.speed']];
-    s[0] = this.w; s[1] = this.h; s[2] = t; s[3] = this.w / this.h; s[6] = dt; s[7] = this.frameN++; s[8] = this.camZ;
+    s[0] = this.w; s[1] = this.h; s[2] = t; s[3] = this.w / this.h; s[4] = ex.beat || 0; s[5] = ex.bar || 0; s[6] = dt; s[7] = this.frameN++; s[8] = this.camZ;
     s[9] = ex.intensity; s[10] = ex.bassPitch; s[11] = ex.bassLfoBi;
+    s[12] = ex.ek || 0; s[13] = ex.es || 0; s[14] = ex.eh || 0; s[15] = ex.ck || 0; s[16] = ex.cs || 0; s[17] = ex.ch || 0;
+    s[18] = ex.head || 0; s[19] = ex.tk ?? 9; s[20] = ex.ts ?? 9; s[21] = ex.rph || 0; s[22] = ex.bdur || 1.38; s[23] = ex.lfo ?? 0.5;
+    s[24] = (ex.ck || 0) !== this.lastCk ? 1 : 0; s[25] = (ex.cs || 0) !== this.lastCs ? 1 : 0; this.lastCk = ex.ck || 0; this.lastCs = ex.cs || 0;
     q.writeBuffer(this.sysBuf, 0, s); q.writeBuffer(this.prmBuf, 0, params); q.writeBuffer(this.histBuf, 0, hist); q.writeBuffer(this.stampBuf, 0, stamps);
+    if (ex.histTex) q.writeTexture({ texture: this.histTex }, ex.histTex, { bytesPerRow: 1024 }, [256, 8]);
     const enc = dev.createCommandEncoder();
     const pass = (view, load = 'clear') => enc.beginRenderPass({ colorAttachments: [{ view, loadOp: load, clearValue: [0, 0, 0, 1], storeOp: 'store' }] });
     const ptOn = params[PI['pt.amount']] > 0.001, rbOn = params[PI['rb.amount']] > 0.001;
+    const g1 = params[PI['g1.amount']] > 0.001, g2 = params[PI['g2.amount']] > 0.001;
     if (ptOn) { const c = enc.beginComputePass(); c.setPipeline(this.pCompute); c.setBindGroup(0, this.bgCompute); c.dispatchWorkgroups(Math.ceil(this.N / 256)); c.end(); }
+    // Reaction-Diffusion nur, wenn ein Slot «Culture» zeigt: mehrere Schritte pro Frame (Ping-Pong, halbe Auflösung)
+    const rdOn = (g1 && Math.round(params[PI['g1.type']]) === 9) || (g2 && Math.round(params[PI['g2.type']]) === 9);
+    s[26] = rdOn && !this.rdWas ? 1 : 0; this.rdWas = rdOn; if (s[26]) q.writeBuffer(this.sysBuf, 0, s);   // Kultur beim Einschalten neu impfen
+    if (rdOn) for (let k = 0; k < 6; k++) {
+      const a = this.rdCur, b = 1 - a; const rp2 = pass(this.rd[b].createView()); rp2.setPipeline(this.pRd); rp2.setBindGroup(0, this.bgRd[a]); rp2.draw(3); rp2.end(); this.rdCur = b;
+    }
     let p = pass(this.inj.createView());
+    if (g1 || g2) { p.setPipeline(this.pGen); p.setBindGroup(0, this.bgGen[this.rdCur]); p.draw(3); }
     if (ptOn) { p.setPipeline(this.pPoints); p.setBindGroup(0, this.bgPoints); p.draw(this.N); }
     if (rbOn) { p.setPipeline(this.pRibbon); p.setBindGroup(0, this.bgRibbon); p.draw(512); }
     if (params[PI['fd.amount']] > 0.001 || params[PI['st.amount']] > 0.001) { p.setPipeline(this.pField); p.setBindGroup(0, this.bgField); p.draw(3); }
@@ -2290,10 +2791,10 @@ class Overlay {
     // ---------- Panel links: Status, Pattern, Visual ----------
     const L = 8, T = 8, PW = Math.min(470, w - 16); panel(L, T, PW, 368);
     let y = T + 8; const x = L + 10;
-    txt(x, y, 'QZB VISUAL ENGINE · P2.6', DIM, 11); y += 20;
+    txt(x, y, 'QZB VISUAL ENGINE · P2.7', DIM, 11); y += 20;
     row(x, y, 'QUELLE', `${s.src} · ${s.engine} · ${Math.round(s.fps)} fps`); y += 16;
     row(x, y, 'TEMPO', `${ck.bpm.toFixed(2)} BPM · ${ck.locked ? 'eingerastet' : 'sucht …'}${ck.halftime ? ' · HALFTIME' : ''}`, ck.locked ? INK : ACC); y += 16;
-    row(x, y, 'RASTER', `Takt ${ck.barIndex} · Phrase ${ck.phraseBar + 1}/${an.cfg.structure.phraseBars} · Fehler ${(an.phaseErr * 1000).toFixed(1)} ms`); y += 16;
+    { const fresh = an.gramJumpT !== undefined && now - an.gramJumpT < 4; row(x, y, 'RASTER', `Takt ${ck.barIndex} · Phrase ${ck.phraseBar + 1}/${an.cfg.structure.phraseBars} · Fehler ${(an.phaseErr * 1000).toFixed(1)} ms${fresh ? ' · NEU' : ''}`, fresh ? ACC : undefined); y += 16; }
     { const g = an.gramRes; row(x, y, 'DIE 1', !g ? 'sammelt Takte …' : `${g.ok ? 'sicher' : 'unsicher'} · Abstand ${g.margin.toFixed(2)} · K ${Math.round(g.H[0].kOcc * 100)} % · S ${Math.round(g.H[0].sOcc * 100)} %`, g && g.ok ? undefined : DIM); y += 16; }
     row(x, y, 'ZUSTAND', bus.state, bus.state === 'DROP' ? ACC : INK); y += 16;
     row(x, y, 'LATENZ', `${s.lat.toFixed(0)} ms Ausgabe + Analyse`); y += 16;
@@ -2393,17 +2894,23 @@ const BUILTIN_JSON = new Map(PRESETS.map(p => [p.name, JSON.stringify(p)]));   /
 const PALETTES_DEFAULT = PALETTES.map(([n, st]) => [n, st.slice()]);
 
 const GROUPS = [
+  ['g1', 'Generator 1'], ['g2', 'Generator 2'], ['rd', 'Reaction-Diffusion (Generator «Culture»)'],
   ['ly', 'Bildfokus'], ['fb', 'Feedback / Warp'], ['pt', 'Partikel'], ['sd', 'SDF-Szene'], ['rb', 'Bass-Ribbon'],
   ['fd', 'Analoge Felder'], ['st', 'Stempel'], ['co', 'Look / Composite'],
 ];
+const GEN_LABELS = { amount: 'Helligkeit', type: 'System (0 Terrain · 1 Matrix · 2 Shards · 3 Slabs · 4 Orbits · 5 Sonar · 6 Streaks · 7 Dots · 8 Filament · 9 Culture)',
+  scale: 'Grösse', speed: 'Tempo', detail: 'Detail', react: 'Reaktion (Kick/Snare)', angle: 'Winkel', thick: 'Strichstärke', depth: 'Tiefe/Neigung', seed: 'Variante' };
 const LABELS = {
+  ...Object.fromEntries([1, 2].flatMap(k => Object.entries(GEN_LABELS).map(([a, b]) => [`g${k}.${a}`, b]))),
+  'rd.feed': 'Feed', 'rd.kill': 'Kill', 'rd.speed': 'Wachstum', 'rd.seed': 'Impfen bei Kick/Snare', 'rd.scale': 'Musterweite',
+  'fb.mosh': 'Datamosh', 'fb.moshSize': 'Datamosh-Blockgrösse', 'fb.smear': 'Smear', 'fb.smearAng': 'Smear-Richtung',
   'ly.x': 'Fokus X', 'ly.y': 'Fokus Y',
   'fb.decay': 'Nachleuchten', 'fb.zoom': 'Zoom', 'fb.rot': 'Rotation', 'fb.shiftX': 'Drift X', 'fb.shiftY': 'Drift Y', 'fb.flow': 'Curl-Flow', 'fb.flowScale': 'Flow-Massstab',
   'fb.flowSpeed': 'Flow-Tempo', 'fb.swirl': 'Wirbel', 'fb.wave': 'Radialwelle', 'fb.waveFreq': 'Wellen-Frequenz', 'fb.kaleido': 'Kaleidoskop', 'fb.kaleidoN': 'Segmente',
   'fb.mirror': 'Spiegel', 'fb.tunnel': 'Tunnel', 'fb.blur': 'Weichheit', 'fb.sharpen': 'Schärfe', 'fb.glitch': 'Glitch-Bänder', 'fb.hue': 'Farbdrift',
-  'pt.amount': 'Menge/Helligkeit', 'pt.flow': 'Flow', 'pt.flowScale': 'Flow-Massstab', 'pt.drag': 'Trägheit', 'pt.attract': 'Anziehung', 'pt.shape': 'Form (Ring/Linie/Gitter/Lissajous)',
+  'pt.amount': 'Menge/Helligkeit', 'pt.flow': 'Flow', 'pt.flowScale': 'Flow-Massstab', 'pt.drag': 'Trägheit', 'pt.attract': 'Anziehung', 'pt.shape': 'Form (Ring/Linie/Gitter/Lissajous/Attraktor)',
   'pt.size': 'Grösse', 'pt.orbit': 'Umlauf', 'pt.burst': 'Burst', 'pt.shear': 'Scherung', 'pt.wobble': 'Wobble',
-  'sd.amount': 'Helligkeit', 'sd.scene': 'Szene (Tunnel/Monolith/Gitter/Fraktal)', 'sd.speed': 'Kamera-Tempo', 'sd.twist': 'Verdrillung', 'sd.displace': 'Verformung', 'sd.rep': 'Wiederholung',
+  'sd.amount': 'Helligkeit', 'sd.scene': 'Szene (Tunnel/Monolith/Gitter/Fraktal/Blob/Gates)', 'sd.speed': 'Kamera-Tempo', 'sd.twist': 'Verdrillung', 'sd.displace': 'Verformung', 'sd.rep': 'Wiederholung',
   'sd.roll': 'Kamera-Neigung', 'sd.pulse': 'Puls', 'sd.glow': 'Glühen',
   'rb.amount': 'Helligkeit', 'rb.mode': 'Form (Ring/Linie/Lissajous)', 'rb.radius': 'Radius/Höhe', 'rb.amp': 'Ausschlag', 'rb.width': 'Strichstärke', 'rb.spin': 'Drehung',
   'fd.amount': 'Helligkeit', 'fd.type': 'Typ (Scan/Barcode/Halbton/Höhenlinien)', 'fd.density': 'Dichte', 'fd.warp': 'Bass-Verformung', 'fd.speed': 'Tempo', 'fd.thick': 'Strichstärke',
@@ -2664,6 +3171,8 @@ const src = new Sources(), director = new Director(PRESETS, CONFIG.director), st
 let intensity = 1; try { intensity = +(localStorage.getItem('qzb.intensity') || 1) || 1; } catch (e) {}
 const setIntensity = v => { intensity = Math.max(0.25, Math.min(4, v)); $('int').value = intensity; $('intV').textContent = intensity.toFixed(2); try { localStorage.setItem('qzb.intensity', intensity); } catch (e) {} };
 const hist = new Float32Array(256); let histPos = 0, histMean = 0, rndCount = 0;
+// Audio-Verlauf für die Generatoren: 256 Spalten × 8 Zeilen (Bänder + Event-Hüllkurven/Bass-LFO), 30 Spalten/s
+const histTex = new Uint8Array(256 * 8 * 4); let histHead = 0, histAcc = 0; const evCount = { kick: 0, snare: 0, hat: 0 };
 let renderer = null, gpuErr = '';
 let ac = null, analyzer = null, srcNode = null, stream = null, aNode = null, fft = null, srcKind = '', engine = '';
 let pending = [], bus = {}, last = performance.now(), fps = 60, running = false, spec = null, prevMag = null;
@@ -2792,7 +3301,20 @@ function loop(ts) {
   // Bass-Ribbon: Verlauf der Bass-Bewegung (raster-synchroner LFO, sonst HPSS-Pegel), mittelwertfrei
   const bv = bus.continuous.bassLfoOk ? 0.5 * bus.continuous.bassLfo + 0.5 * bus.continuous.harm : bus.continuous.harm;
   histMean += 0.02 * (bv - histMean); hist.copyWithin(0, 1); hist[255] = (bv - histMean) * 2;
-  if (renderer) renderer.frame(params, now, dt, hist, stamps.buf, { intensity, bassPitch: src.v.bassPitch ?? 0.5, bassLfoBi: src.v.bassLfoBi || 0 });
+  for (const e of due) if (evCount[e.type] !== undefined) evCount[e.type]++;
+  histAcc += dt * 30;
+  const bnd = bus.continuous.bands, u8 = x => Math.max(0, Math.min(255, Math.round(x * 255)));
+  while (histAcc >= 1) {
+    histAcc -= 1; histHead = (histHead + 1) % 256;
+    for (let r = 0; r < 7; r++) histTex[(r * 256 + histHead) * 4] = u8(bnd ? bnd[r] : 0);
+    const o = (7 * 256 + histHead) * 4;
+    histTex[o] = u8(src.env('kick', now)); histTex[o + 1] = u8(src.env('snare', now)); histTex[o + 2] = u8(src.env('hat', now)); histTex[o + 3] = u8(src.v.bassLfo ?? 0.5);
+  }
+  const ck = bus.clock, since = k => src.last[k] !== undefined ? Math.max(0, now - src.last[k]) : 9;
+  if (renderer) renderer.frame(params, now, dt, hist, stamps.buf, { intensity, bassPitch: src.v.bassPitch ?? 0.5, bassLfoBi: src.v.bassLfoBi || 0,
+    beat: ck.beatPos, bar: ck.barIndex + ck.barPhase, rph: ck.barPhase, bdur: 240 / (ck.bpm || 174), lfo: src.v.bassLfo ?? 0.5,
+    ek: src.env('kick', now), es: src.env('snare', now), eh: src.env('hat', now), ck: evCount.kick, cs: evCount.snare, ch: evCount.hat,
+    tk: since('kick'), ts: since('snare'), head: histHead - 1 + histAcc, histTex });
   const lat = (srcKind === 'LIVE' ? (ac.baseLatency || 0) : outLat) * 1000 + CONFIG.batchBlocks * CONFIG.blockSize / ac.sampleRate * 1000;
   overlay.draw({ bus, an: analyzer, fps, src: srcKind, engine: renderer ? engine : engine + '/noGPU', lat, spec, dir: director, srcObj: src, intensity });
 }

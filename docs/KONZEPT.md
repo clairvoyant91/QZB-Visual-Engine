@@ -126,7 +126,21 @@ Offen: Kick-Precision DtD 51 % – Fehltreffer fast nur in drumlosen Teilen (Int
 ### 2.8c DJ-Mix (seit Phase 2.6)
 - Test: `analysis-harness --wav a --truth a.json --wav b --truth b.json … --xfade 32` baut einen Mix wie am Pult (jeder Track per Resampling aufs Tempo des ersten, seine 1 auf eine 1 des laufenden Tracks, Equal-Power-Überblendung über n Takte) und wertet jeden Track im Bereich aus, in dem er lauter ist. Für Tracks ohne Stems erzeugt `tools/grid-truth.mjs` eine Pseudo-Referenz aus der Einzel-Analyse → gemessen wird dann «verliert der Mix gegenüber dem Einzel-Track».
 - Was den Mix trägt: Grammatik-Fenster 8 Takte (6 und 10–12 getestet: deutlich schlechter), Profile ziehen mit, Tempo-Sprung-Logik (kurzes ACF-Fenster) wie bisher. Übergänge kosten 2–6 Takte, bis die 1 des neuen Tracks sitzt.
-- Offen: Mixe mit leicht verstimmtem Beatmatching (zwei Raster gleichzeitig), Tempo-Rampen. unklar: wie Thomas' Live-Mixe aussehen (Länge der Überblendungen, Drums auf Drums?).
+- Thomas' Mixe: ~60 s Überlappung, mal Drums auf Drums, mal nicht. Wichtiger als der Mix selbst: die Analyse prüft laufend nach, ob sich BPM oder Raster geändert hat.
+
+### 2.8e Raster-Wächter (seit Phase 2.7)
+- **Kurzer Kamm** (`phase.shortCombSec` 1.4 s) neben dem langen (4 s): passt eine andere Beat-Lage klar besser als das laufende Raster (`shortPeak`, Verhältnis zum aktuellen Raster `shortRatio` 3.3) und zweimal hintereinander gleich (`shortConfirm`), wird sofort neu eingerastet. Der lange Kamm und der Tempo-Sprung (ACF) laufen weiter.
+- **`_gridJump()`** bei jedem Phasen- oder Tempo-Sprung: Grammatik-Puffer, Pattern-Memory und Kandidaten verwerfen (sie stehen in Takt-Positionen des alten Rasters), danach entscheidet die Grammatik schneller (ab 2 vollen Takten, 1 Takt Bestätigung). Event `gridReset` auf dem Bus (für Visuals nutzbar), Overlay «RASTER … NEU».
+- Grammatik zählt nur noch **volle Takte** (vorher zählte der eben begonnene Takt mit → Belegung systematisch zu tief).
+- Testszenarien `cut` (Schnitt, Raster +1.37 Beats) und `cut2` (Schnitt auf 176.5 BPM, +0.6 Beats); `analysis-harness … --xfadesec 60 --nomatch` = Mix ohne Beatmatching.
+
+| Erholung nach Schnitt | vorher | jetzt |
+|---|---|---|
+| `cut`: Phase / Phase + die 1 | 1.7 s / 6.3 s | 0.6 s / 3.5–4.5 s |
+| `cut2` (Tempo + Phase) | 4.4 s / 8.9 s | 0.9–1.4 s / 5.8–6.2 s |
+| 4 Tracks, 60 s Überlappung, nicht beatgematcht: Phase ±25 ms | – | 94–98 % je Track |
+
+Offen: Shrike (Breaks) im Mix: die 1 meist um 2 Beats anders als im Einzellauf – bei Shrike ist die 1 auch einzeln mehrdeutig; ohne Stems nicht entscheidbar.
 
 ### 2.8d Vocals (vorbereitet, aus)
 `CONFIG.vocal`: harmonischer Anteil 300–3400 Hz in der Mitte (HPSS), Seitensignal im selben Band, Bewegungsmass des harmonischen Spektrums → Quelle `vocal`, Events `vocalStart/vocalEnd`. An den 4 Tracks trennen die Merkmale **nicht** zuverlässig (mittige Drums/Bässe wirken wie Stimme, Bewegungsmass flach) → standardmässig aus. Nächster Schritt: Vocal-Stem (DtD) als Referenz, dann Merkmale wählen (Tonhöhen-Salienz 100–800 Hz mit Vibrato/Glides für Gesang, Silbenrate 3–8 Hz für MCs).
@@ -166,6 +180,17 @@ Feedback von Thomas: zu mittig, zu «klassischer Visualizer», zu viele Spiegelu
 - **Analog-Composite:** Gate-Weave, Zeilen-Jitter, Flicker, Halation, Staub/Kratzer; Grain nur auf Bildinhalt.
 - **Master-Intensity** (HUD-Regler, −/+, gespeichert): skaliert nur die Belichtung → Luminanz 0 bleibt tiefschwarz.
 - **Kaleidoskop/Spiegel** als Farb- statt Koordinaten-Mischung (Koordinaten-Mischung zog das Bild bei Teilwerten einseitig – «Fracture geht nur nach links»).
+
+### 3.1b Generator-Layer (seit Phase 2.7): eigener Bildinhalt statt Spiegelung
+Feedback rückt in die zweite Reihe. Neu ist ein **Generator-Pass**, der in die Inject-Textur zeichnet, mit zwei Slots (`g1.*`, `g2.*`, je amount/type/scale/speed/detail/react/angle/thick/depth/seed).
+- **Audio-Verlauf als Textur**: 256 Spalten × 8 Zeilen, rgba8, 30 Spalten/s ≈ 8.5 s, Ringpuffer. Zeilen 0–6 = Bänder Sub … Hats, Zeile 7 = Kick-/Snare-/Hat-Hüllkurve + Bass-LFO. Generatoren lesen «Spektrum an Position x zum Alter t» → Bilder bestehen aus dem, was gerade und kurz davor passiert ist.
+- **Event-Uniforms** im `Sys`-Block: Hüllkurven, Zähler und Zeit seit Kick/Snare/Hat, Taktphase, Taktdauer, Bass-LFO, Schreibkopf, «frisch»-Flags.
+- **Systeme**: 0 Terrain (Drahtgitter-Landschaft aus dem Spektrum, verdeckte Linien entfernt) · 1 Matrix (Spektrogramm-Zellen) · 2 Shards (Voronoi, Kick/Snare zünden Zellen) · 3 Slabs (Plattenreihen in Perspektive mit Verdeckung) · 4 Orbits (Bahnen im Beat-Raster) · 5 Sonar (Strahl pro Takt, Spektrum der letzten Takte polar) · 6 Streaks (Datenspuren) · 7 Dots (Punktraster, Wellen ab Kick/Snare) · 8 Filament (Line Integral Convolution) · 9 Culture (Gray-Scott Reaction-Diffusion, ½ Auflösung, 6 Schritte/Frame, Kick/Snare impfen).
+- **Feedback-Zersetzung**: `fb.mosh` (Datamosh: Blöcke versetzen, Muster pro Snare neu) und `fb.smear` (helle Stellen ziehen Streifen).
+- **SDF**: Szenen 4 Blob (Metaballs), 5 Gates (Rahmen-Korridor). **Partikel**: Form 4 Clifford-Attraktor.
+- Kaleidoskop/Spiegel: im Zufall ausgeschaltet, in Fracture reduziert.
+- 12 neue Presets: Telemetry, Sonar, Datamatrix, Fault Lines, Orbitals, Speedlines, Culture, Dot Screen, Slabs, Blob, Gates, Filament (Breakdown). Der Zufall bevorzugt Generatoren als Hauptsystem.
+- unklar: fps auf echter GPU. Einschätzung: Terrain (44 Reihen) und Filament (20 Rauschschritte) sind die teuersten Pässe; bei Bedarf Reihen/Schritte als Parameter herausziehen.
 
 ### 3.2 Parameter-Schema
 ~57 Parameter (`PARAMS` in `prototypes/phase2.html`): `[id, min, max, default, Randomizer-Bereich, diskret]`. Reihenfolge = GPU-Uniform-Index; die WGSL-Konstanten werden daraus generiert. Basis für Editor (UI automatisch aus dem Schema) und Randomizer.
@@ -250,6 +275,7 @@ Basiswerte aus den Randomizer-Bereichen des Schemas (35 % bleiben Default), mind
 ## 8. Status-Log
 
 - 25.11.2026 – Konzept erstellt.
+- 26.11.2026 – **Phase 2.7**: Generator-Layer mit 10 Bildsystemen aus dem Audio-Verlauf (3.1b), Datamosh/Smear, 2 SDF-Szenen, Attraktor-Partikel, 12 neue Presets, weniger Kaleidoskop; Raster-Wächter (2.8e) für Schnitte/Tempo-/Phasensprünge, Testszenarien `cut`/`cut2`, Mix ohne Beatmatching. Synthetische Suite und DtD unverändert gut.
 - 26.11.2026 – **Phase 2.6** (Analyse, mit DtD-Drum-Stems von Thomas): Takt-Grammatik für die 1 (2.8b), Profile aus der Grammatik, Kick braucht HF-Transienten, DJ-Mix-Test + Pseudo-Referenz (2.8c), Stem-Referenz-Tool (2.9), Vocals vorbereitet/aus (2.8d), Overlay-Zeile «DIE 1». DtD: die 1 12 % → 92–94 %, Kick F1 16 → 63 %; 4-Track-Mix 22 % → 89–91 %; synthetische Suite gleich oder besser (Neuro Kick 81 → 84 %). Offen: Kick-Fehltreffer in drumlosen Teilen, Lock-Zeit bei gefilterten Intro-Drums, Vocals.
 - 25.11.2026 – **Phase 2.5**: Editor (UI aus dem Schema, Tabs Drop/Breakdown/Build mit Zustands-Vorschau, Routen, Stempel, Akzent, Paletten live), Preset-Speicher (localStorage, Favoriten, JSON-Export/-Import, Director-Bank), Randomizer v2 mit Bildmessung (Engine-Probe 64×36) + Belichtungskorrektur/Neu-Würfeln, Mutieren. Tasten E/M/S. Getestet mit SwiftShader: Speichern/Laden/Reload, Vorschau, Routen, Paletten, Probe-Werte plausibel (Luma 0.03–0.10 nach Korrektur, 1–3 Versuche). unklar: Probe-Latenz auf echter GPU (erwartet wenige Frames; in SwiftShader Sekunden). Analyse-Regression unverändert.
 - 25.11.2026 – **Phase 2.2**: Klassifikation v2 (3 Klassen, Track-Fingerabdrücke, DnB-Grammatik, gleichzeitige Hats, Pattern nach Lautstärke), Roller-Szenario, Grammatik-Selbsttest im Batch (Snare auf 2/4, Kick auf der 1, Ghosts/Hats pro Takt), globaler Akzent-Layer + Akzent-Regler. Zahlen siehe 2.6a/4.2b. Offen: Backbeat-Abdeckung echter Tracks > 90 % (Downbeat-Stabilität), Kick auf der 1 bei «Dreams To Dust» (10 %).
