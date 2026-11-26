@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>QZB Visual Engine P2.7</title>
+<title>QZB Visual Engine P2.8</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&family=JetBrains+Mono&display=swap">
 <style>
@@ -81,14 +81,14 @@ button.primary{border-color:var(--acc)}
 <div id="start">
   <div class="box">
     <h1>QZB Visual Engine</h1>
-    <p>Phase 2.7 · 10 neue Bildsysteme, Raster-Wächter</p>
+    <p>Phase 2.8 · 20 Bildsysteme, Wellenform, 43 Presets</p>
     <div class="btns">
       <button id="bLive" class="primary">Live-Input (Interface / Mikrofon)</button>
       <button id="bFile">Audio-Datei laden</button>
       <div class="row"><select id="scn" aria-label="Szenario"></select><button id="bTest">Testsignal starten</button></div>
     </div>
     <div id="msg"></div>
-    <small>← → Preset · 1–9 Preset direkt · A Director · X Zufall · M Mutieren · S Favorit · E Editor · − / + Intensity · H Hilfe · D Overlay · T Tap · R Downbeat · [ ] Phase · F Vollbild · Esc Quelle</small>
+    <small>← → Preset · 1–9 Preset direkt · A Director · X Zufall · M Mutieren · S Favorit · E Editor · − / + Intensity · H Hilfe · D Overlay · T Tap · R Downbeat · [ ] Phase · F Vollbild · C Mitte · Esc Quelle</small>
   </div>
 </div>
 
@@ -101,6 +101,7 @@ button.primary{border-color:var(--acc)}
   <button id="hMut" title="Variation des aktiven Presets (M)">Mutieren</button>
   <button id="hFav" title="Als Favorit speichern (S)">★</button>
   <button id="hEd" title="Editor (E)">Editor</button>
+  <button id="hCtr" title="Bildfokus auf die Mitte (C)">Mitte</button>
   <label class="int">Intensity <input id="int" type="range" min="0.25" max="4" step="0.05" value="1"> <span id="intV">1.00</span></label>
   <label class="int">Akzent <input id="acc" type="range" min="0" max="2" step="0.05" value="1"> <span id="accV">1.00</span></label>
   <button id="hHelp">?</button>
@@ -122,13 +123,13 @@ button.primary{border-color:var(--acc)}
   <p><b>Panel rechts</b> – Pegel pro Analyseband relativ zum laufenden Maximum. Bass-Bewegung = harmonische Energie 400–1600 Hz (Drums herausgerechnet), Bass-LFO = daraus abgeleitete Modulation im Raster.</p>
   <p><b>Zeitleiste</b> – letzte 2 Takte. Volle Striche = erkannt, hohle = vorhergesagt. BASS: graue Striche = Bass-Stabs, rote Marken mit Note = Notenwechsel. MIDS: harmonische Einsätze (Stabs, Chords, Vocals).</p>
   <h2>Tasten</h2>
-  <p>← → / 1–9 Preset · A Director · X Zufalls-Preset (geprüft) · M Mutieren · S Favorit speichern · E Editor · − / + Intensity · D Overlay · H Hilfe · T Tap · R Downbeat · [ ] Phase · F Vollbild · Esc Quelle</p>
+  <p>← → / 1–9 Preset · A Director · X Zufalls-Preset (geprüft) · M Mutieren · S Favorit speichern · E Editor · − / + Intensity · D Overlay · H Hilfe · T Tap · R Downbeat · [ ] Phase · F Vollbild · C Bildfokus Mitte an/aus · Esc Quelle</p>
   <h2>Editor, Speicher, Zufall</h2>
   <p><b>Editor (E)</b> – alle Parameter des aktiven Presets nach Gruppen. Tabs <b>Drop / Breakdown / Build</b>: im Breakdown- und Build-Tab überschreiben nur geänderte Regler (rot, ●) den Drop-Wert. «Zustand vorschauen» erzwingt den Look des Tabs, auch wenn der Track gerade im Drop ist. Doppelklick auf einen Reglernamen setzt ihn zurück. Dazu Modulationen (Quelle → Ziel, Betrag, Kurve, nur in Zustand, Abklingzeit), Stempel pro Event, Paletten-Farben (global) und Akzent pro Preset.</p>
   <p><b>Speicher</b> – eigene Presets liegen im Browser-Speicher dieses Browsers (localStorage). Eingebaute Presets werden beim Speichern als eigene Kopie abgelegt. Sichern/Übertragen über «JSON kopieren» und «JSON importieren». «Director nutzt» wählt die Bank: alle, nur eigene oder nur Favoriten.</p>
   <p><b>Zufall (X)</b> misst das gerenderte Bild (Helligkeit, Abdeckung, Clipping, Bewegung), korrigiert die Belichtung oder würfelt bis zu 4× neu. <b>Mutieren (M)</b> variiert das aktive Preset leicht. <b>★ (S)</b> speichert das aktive Preset als Favorit.</p>
   <h2>Bildsysteme (seit P2.7)</h2>
-  <p>Zwei <b>Generator-Slots</b> (Editor: «Generator 1/2») zeichnen eigenen Inhalt aus dem Audio-Verlauf der letzten ~8 s: <b>Terrain</b> (Drahtgitter-Landschaft aus dem Spektrum), <b>Matrix</b> (Spektrogramm-Zellen), <b>Shards</b> (Bruchstücke, Kick/Snare zünden Zellen), <b>Slabs</b> (Plattenreihen in Perspektive), <b>Orbits</b> (Bahnen im Beat-Raster), <b>Sonar</b> (Strahl pro Takt, dahinter das Spektrum der letzten Takte), <b>Streaks</b> (Datenspuren), <b>Dots</b> (Punktraster mit Wellen ab Kick/Snare), <b>Filament</b> (Fasern im Strömungsfeld), <b>Culture</b> (Reaction-Diffusion, Kick/Snare impfen). Dazu im Feedback <b>Datamosh</b> (Blöcke versetzen, neues Muster pro Snare) und <b>Smear</b>; 3D-Szenen Blob und Gates; Partikel-Form Attraktor.</p>
+  <p>Zwei <b>Generator-Slots</b> (Editor: «Generator 1/2») zeichnen eigenen Inhalt aus dem Audio-Verlauf der letzten ~8 s: <b>Terrain</b> (Drahtgitter-Landschaft aus dem Spektrum), <b>Matrix</b> (Spektrogramm-Zellen), <b>Shards</b> (Bruchstücke, Kick/Snare zünden Zellen), <b>Slabs</b> (Plattenreihen in Perspektive), <b>Orbits</b> (Bahnen im Beat-Raster), <b>Sonar</b> (Strahl pro Takt, dahinter das Spektrum der letzten Takte), <b>Streaks</b> (Datenspuren), <b>Dots</b> (Punktraster mit Wellen ab Kick/Snare), <b>Filament</b> (Fasern im Strömungsfeld), <b>Culture</b> (Reaction-Diffusion, Kick/Snare impfen), ab P2.8 zusätzlich <b>Moiré, Strings, Constellation, Phyllotaxis, Partition, Lightning, Rain, Caustics, Frames, Cipher</b>. «Generator-Mischung» legt fest, ob Slot 2 addiert, Slot 1 maskiert, die Differenz bildet oder ausstanzt. <b>Wellenform</b>: das echte Stereo-Signal als Oszilloskop, Goniometer, Polar oder Spirale. <b>Mitte (C)</b> zieht den Bildfokus aller Systeme auf die Bildmitte. Dazu im Feedback <b>Datamosh</b> (Blöcke versetzen, neues Muster pro Snare) und <b>Smear</b>; 3D-Szenen Blob und Gates; Partikel-Form Attraktor.</p>
   <h2>Regler</h2>
   <p><b>Intensity</b> hebt die Helligkeit der Elemente, Schwarz bleibt schwarz. <b>Akzent</b> skaliert den globalen Akzent-Layer, der in jedem Preset wirkt: Snare auf 2/4 (Halftime 3) = Belichtungs-Punch, Bildruck, Tear, leichte Farbtrennung; Kick = Zoom-Stoss; Bass-LFO = Kamera-Schwung. Die Snare-Akzente kommen auch dann, wenn ein einzelner Treffer nicht erkannt wird, solange das gelernte Pattern dort sicher eine Snare kennt.</p>
 </div>
@@ -1521,9 +1522,10 @@ const PARAMS = [
   ['co.dust', 0, 1, 0.3, [0.1, 0.6]],
   // Generator-Slots 1 + 2 (seit P2.7) – gleiche Reihenfolge in beiden Slots (Shader liest per Offset).
   // Typen: 0 Terrain · 1 Matrix · 2 Shards · 3 Slabs · 4 Orbits · 5 Sonar · 6 Streaks · 7 Dots · 8 Filament · 9 Culture (Reaction-Diffusion)
+  //        10 Moiré · 11 Strings · 12 Constellation · 13 Phyllotaxis · 14 Partition · 15 Lightning · 16 Rain · 17 Caustics · 18 Frames · 19 Cipher
   ...[1, 2].flatMap(k => [
     [`g${k}.amount`, 0, 2, 0, [0, 0]],
-    [`g${k}.type`, 0, 9, 0, [0, 9], 1],
+    [`g${k}.type`, 0, 19, 0, [0, 19], 1],
     [`g${k}.scale`, 0.1, 3, 1, [0.5, 1.6]],
     [`g${k}.speed`, -4, 4, 1, [0.3, 1.6]],
     [`g${k}.detail`, 0, 1, 0.5, [0.15, 0.85]],
@@ -1544,6 +1546,20 @@ const PARAMS = [
   ['fb.moshSize', 0, 1, 0.4, [0.2, 0.8]],
   ['fb.smear', 0, 1, 0, [0, 0.3]],
   ['fb.smearAng', -3.2, 3.2, 0, [-3.2, 3.2]],
+  // Mischung Generator 1 + 2 (P2.8): 0 addieren · 1 Slot 2 = Maske für Slot 1 · 2 Differenz · 3 Slot 2 stanzt Slot 1 aus
+  ['gl.blend', 0, 3, 0, [0, 3], 1],
+  // Wellenform (P2.8): echtes Stereo-Signal (L/R, triggerstabilisiert) als Leuchtspur. Modi: 0 Oszilloskop · 1 Goniometer (XY) · 2 Polar · 3 Spirale
+  ['wv.amount', 0, 2, 0, [0, 0]],
+  ['wv.mode', 0, 3, 0, [0, 3], 1],
+  ['wv.amp', 0, 4, 1, [0.6, 2]],
+  ['wv.scale', 0.2, 2.5, 1, [0.6, 1.4]],
+  ['wv.width', 0.5, 8, 2, [1, 3.5]],
+  ['wv.rot', -3.2, 3.2, 0, [-0.4, 0.4]],
+  ['wv.copies', 1, 8, 1, [1, 6], 1],
+  ['wv.spread', 0, 1, 0.15, [0.05, 0.4]],
+  ['wv.twist', -1, 1, 0, [-0.3, 0.3]],
+  ['wv.zoom', 1, 4, 1, [1, 4], 1],
+  ['wv.react', 0, 3, 1, [0.3, 1.5]],
 ];
 const PI = Object.fromEntries(PARAMS.map((p, i) => [p[0], i]));
 const NP4 = Math.ceil(PARAMS.length / 4);
@@ -1752,6 +1768,121 @@ const PRESETS = [
       'ly.x': 0.3, 'ly.y': -0.08, 'fb.decay': 0.9, 'fb.flow': 0.002, 'co.palette': 2, 'co.contrast': 1.3, 'co.grain': 0.12, 'co.exposure': 1.4 },
     mods: [['harm', 'g1.amount', 0.4], ['bassLfoBi', 'g1.angle', 0.05, { sm: 0.3 }], ['stab', 'co.exposure', 0.3, { d: 0.4 }]],
     stamps: {} },
+  // ---- P2.8: Wellenform-Presets ----
+  { name: 'Phosphor', tags: ['drop'], base: {
+      'wv.amount': 1, 'wv.mode': 0, 'wv.copies': 5, 'wv.spread': 0.35, 'wv.amp': 1.4, 'wv.zoom': 2, 'wv.width': 1.6, 'wv.scale': 0.9, 'wv.react': 0.8,
+      'ly.y': -0.38, 'ly.x': 0.1, 'fb.decay': 0.84, 'fb.shiftY': 0.002, 'fb.blur': 0.15, 'co.palette': 2, 'co.bloom': 0.9, 'co.halation': 0.35, 'co.scan': 0.25, 'co.grain': 0.12, 'co.contrast': 1.3 },
+    mods: [['kick', 'wv.amp', 0.6], ['snare', 'co.slice', 0.3], ['bassLfoBi', 'wv.rot', 0.03, { sm: 0.1 }], ['hat', 'co.jitter', 0.2]],
+    stamps: {}, calm: { 'wv.amp': 0.6, 'wv.copies': 2, 'fb.decay': 0.94 }, build: { 'wv.copies': 8, 'wv.amp': 2.2, 'fb.shiftY': 0.006 } },
+  { name: 'Goniometer', tags: ['drop'], base: {
+      'wv.amount': 0.8, 'wv.mode': 1, 'wv.copies': 4, 'wv.spread': 0.25, 'wv.twist': 0.35, 'wv.amp': 2.6, 'wv.width': 1.8, 'wv.scale': 1.1,
+      'ly.x': 0.42, 'ly.y': 0.02, 'fb.decay': 0.9, 'fb.rot': 0.003, 'co.palette': 4, 'co.bloom': 0.8, 'co.halation': 0.3, 'co.grain': 0.12, 'co.contrast': 1.35 },
+    mods: [['bassLfoBi', 'wv.rot', 0.3, { sm: 0.08 }], ['snare', 'fb.mosh', 0.4, { d: 0.12 }], ['kick', 'co.exposure', 0.4]],
+    stamps: {}, calm: { 'wv.copies': 1, 'fb.decay': 0.95 }, build: { 'wv.twist': 0.8, 'wv.copies': 8 } },
+  { name: 'Halo Scope', tags: ['drop'], base: {
+      'wv.amount': 1.1, 'wv.mode': 2, 'wv.copies': 6, 'wv.spread': 0.12, 'wv.twist': 0.25, 'wv.amp': 1.2, 'wv.width': 1.6, 'wv.scale': 0.9, 'wv.zoom': 2,
+      'ly.x': -0.4, 'ly.y': 0.05, 'fb.decay': 0.86, 'fb.zoom': 0.004, 'co.palette': 3, 'co.bloom': 0.9, 'co.grain': 0.12, 'co.contrast': 1.35 },
+    mods: [['kick', 'fb.zoom', 0.02], ['snare', 'co.chroma', 0.01], ['bassNote', 'wv.rot', 0.5, { d: 0.6 }]],
+    stamps: {}, calm: { 'wv.copies': 2, 'fb.zoom': 0.001 }, build: { 'wv.copies': 8, 'fb.zoom': 0.012 } },
+  { name: 'Coil', tags: ['drop'], base: {
+      'wv.amount': 1.1, 'wv.mode': 3, 'wv.copies': 3, 'wv.spread': 0.2, 'wv.twist': 0.5, 'wv.amp': 1.5, 'wv.zoom': 4, 'wv.width': 1.5, 'wv.scale': 1.1,
+      'g2.amount': 0.4, 'g2.type': 18, 'g2.scale': 1.2, 'g2.speed': 1, 'g2.react': 1.2, 'g2.thick': 1.2,
+      'ly.x': 0.3, 'ly.y': -0.05, 'fb.decay': 0.82, 'co.palette': 1, 'co.bloom': 0.8, 'co.grain': 0.12, 'co.contrast': 1.4 },
+    mods: [['bassLfoBi', 'wv.twist', 0.3, { sm: 0.1 }], ['kick', 'wv.amp', 0.8], ['snare', 'fb.mosh', 0.4, { d: 0.12 }]],
+    stamps: {}, calm: { 'g2.amount': 0, 'wv.amp': 0.6 }, build: { 'wv.copies': 6, 'g2.speed': 2 } },
+  // ---- P2.8: weitere Systeme ----
+  { name: 'Interference', tags: ['drop'], base: {
+      'g1.amount': 1.2, 'g1.type': 10, 'g1.scale': 1, 'g1.speed': 0.6, 'g1.detail': 0.45, 'g1.react': 1.4, 'g1.depth': 1.3, 'g1.thick': 1.5,
+      'ly.x': -0.3, 'ly.y': 0.08, 'fb.decay': 0.5, 'co.palette': 6, 'co.contrast': 1.5, 'co.grain': 0.1, 'co.exposure': 1.4 },
+    mods: [['snare', 'g1.depth', -0.6, { d: 0.25 }], ['kick', 'co.exposure', 0.4], ['phrase', 'g1.angle', 0.4]],
+    stamps: {}, calm: { 'g1.react': 0.3, 'g1.speed': 0.15 }, build: { 'g1.detail': 1, 'g1.react': 2.5 } },
+  { name: 'Harp', tags: ['drop'], base: {
+      'g1.amount': 1.25, 'g1.type': 11, 'g1.scale': 1, 'g1.speed': 1, 'g1.detail': 0.55, 'g1.react': 1.6, 'g1.depth': 1.2, 'g1.thick': 1.3, 'g1.angle': 0.12,
+      'ly.x': -0.35, 'ly.y': 0.0, 'fb.decay': 0.78, 'fb.shiftX': -0.001, 'co.palette': 2, 'co.contrast': 1.4, 'co.grain': 0.12, 'co.halation': 0.3 },
+    mods: [['bassLfoBi', 'g1.angle', 0.06, { sm: 0.15 }], ['snare', 'co.slice', 0.3], ['bassNote', 'co.palShift', 0.08]],
+    stamps: {}, calm: { 'g1.react': 0.3, 'g1.speed': 0.3, 'fb.decay': 0.9 }, build: { 'g1.detail': 1, 'g1.react': 2.6 } },
+  { name: 'Night Chart', tags: ['drop', 'breakdown'], base: {
+      'g1.amount': 1.2, 'g1.type': 12, 'g1.scale': 1, 'g1.speed': 0.6, 'g1.detail': 0.5, 'g1.react': 1.8, 'g1.thick': 1.2,
+      'g2.amount': 0.3, 'g2.type': 16, 'g2.scale': 1.3, 'g2.speed': 0.4, 'g2.detail': 0.3,
+      'ly.x': 0.2, 'ly.y': 0.1, 'fb.decay': 0.8, 'co.palette': 6, 'co.contrast': 1.45, 'co.grain': 0.14, 'co.dust': 0.4 },
+    mods: [['kick', 'co.exposure', 0.4], ['phrase', 'g1.seed', 30], ['bassLfoBi', 'g1.angle', 0.04, { sm: 0.3 }]],
+    stamps: {}, calm: { 'g1.speed': 0.2, 'g2.amount': 0.15, 'fb.decay': 0.9 }, build: { 'g1.detail': 0.9, 'g1.speed': 2 } },
+  { name: 'Sunflower', tags: ['drop'], base: {
+      'g1.amount': 1.2, 'g1.type': 13, 'g1.scale': 1.1, 'g1.speed': 1, 'g1.detail': 0.6, 'g1.react': 1.4,
+      'ly.x': 0.42, 'ly.y': -0.06, 'fb.decay': 0.7, 'fb.rot': -0.002, 'co.palette': 4, 'co.contrast': 1.4, 'co.grain': 0.12, 'co.bloom': 0.8 },
+    mods: [['snare', 'co.invert', 0.3, { st: 'sDrop', d: 0.05 }], ['bassLfo', 'g1.scale', 0.15], ['kick', 'fb.zoom', 0.012]],
+    stamps: {}, calm: { 'g1.speed': 0.2, 'g1.react': 0.3 }, build: { 'g1.speed': 4, 'g1.detail': 1 } },
+  { name: 'Brutalist', tags: ['drop'], base: {
+      'g1.amount': 1.25, 'g1.type': 14, 'g1.speed': 1, 'g1.detail': 0.6, 'g1.react': 1.6, 'g1.thick': 1.4, 'g1.scale': 1,
+      'fb.decay': 0.45, 'fb.moshSize': 0.6, 'co.palette': 0, 'co.contrast': 1.6, 'co.grain': 0.16, 'co.dust': 0.5, 'co.exposure': 1.4 },
+    mods: [['snare', 'fb.mosh', 0.7, { d: 0.18 }], ['kick', 'co.exposure', 0.5], ['hat', 'co.jitter', 0.25]],
+    stamps: { kick: ['frame', 0.12, 0.1] }, calm: { 'g1.react': 0.2, 'fb.decay': 0.7 }, build: { 'g1.detail': 1, 'g1.speed': 0.5 } },
+  { name: 'Discharge', tags: ['drop'], base: {
+      'g1.amount': 1.3, 'g1.type': 15, 'g1.scale': 1.1, 'g1.detail': 0.4, 'g1.react': 1.4, 'g1.thick': 1.3,
+      'g2.amount': 0.35, 'g2.type': 17, 'g2.scale': 1.3, 'g2.speed': 0.6, 'g2.detail': 0.6, 'g2.react': 0.8,
+      'ly.x': -0.2, 'ly.y': 0.12, 'fb.decay': 0.8, 'fb.smear': 0.2, 'fb.smearAng': 1.57, 'co.palette': 2, 'co.contrast': 1.5, 'co.grain': 0.14, 'co.bloom': 1 },
+    mods: [['snare', 'co.flash', 0.25, { d: 0.05 }], ['kick', 'fb.smear', 0.3, { d: 0.12 }], ['bassLfoBi', 'g2.angle', 0.1]],
+    stamps: {}, calm: { 'g1.amount': 0.4, 'g2.amount': 0.25 }, build: { 'g1.detail': 0.9 } },
+  { name: 'Acid Rain', tags: ['drop'], base: {
+      'g1.amount': 1.5, 'g1.type': 16, 'g1.scale': 1.2, 'g1.speed': 1.5, 'g1.detail': 0.8, 'g1.react': 1.6, 'g1.thick': 1.8, 'g1.angle': 0.1,
+      'g2.amount': 0.3, 'g2.type': 1, 'g2.scale': 1.1, 'g2.detail': 0.5, 'ly.x': 0.5, 'fb.decay': 0.72, 'fb.smear': 0.15, 'fb.smearAng': -1.57,
+      'co.palette': 5, 'co.contrast': 1.45, 'co.grain': 0.14 },
+    mods: [['snare', 'fb.mosh', 0.5, { d: 0.12 }], ['bassPitch', 'g1.angle', 0.2, { sm: 0.3 }], ['kick', 'co.exposure', 0.4]],
+    stamps: {}, calm: { 'g1.speed': 0.4, 'g2.amount': 0 }, build: { 'g1.speed': 3.5, 'g1.detail': 1 } },
+  { name: 'Pool', tags: ['breakdown'], base: {
+      'g1.amount': 1.1, 'g1.type': 17, 'g1.scale': 1.2, 'g1.speed': 0.5, 'g1.detail': 0.5, 'g1.react': 0.8,
+      'ly.x': 0.25, 'ly.y': -0.05, 'fb.decay': 0.6, 'co.palette': 2, 'co.contrast': 1.4, 'co.grain': 0.12, 'co.exposure': 1.2 },
+    mods: [['harm', 'g1.amount', 0.4], ['stab', 'co.exposure', 0.3, { d: 0.4 }]], stamps: {} },
+  { name: 'Pulse Frames', tags: ['drop'], base: {
+      'g1.amount': 1.6, 'g1.type': 18, 'g1.scale': 1.1, 'g1.speed': 1, 'g1.detail': 0.5, 'g1.react': 1.5, 'g1.thick': 1.5, 'g1.depth': 0.9,
+      'ly.x': 0.35, 'ly.y': 0.05, 'fb.decay': 0.7, 'co.palette': 7, 'co.contrast': 1.45, 'co.grain': 0.13, 'co.halation': 0.3 },
+    mods: [['snare', 'co.chroma', 0.012], ['bassLfoBi', 'g1.angle', 0.08, { sm: 0.1 }], ['kick', 'co.exposure', 0.4]],
+    stamps: {}, calm: { 'g1.speed': 0.4, 'g1.react': 0.3 }, build: { 'g1.speed': 2, 'g1.detail': 1 } },
+  { name: 'Transmission', tags: ['drop'], base: {
+      'g1.amount': 1.3, 'g1.type': 19, 'g1.scale': 1.5, 'g1.speed': 1, 'g1.detail': 0.7, 'g1.react': 1.4, 'g1.depth': 1,
+      'g2.amount': 0.3, 'g2.type': 6, 'g2.detail': 0.3, 'g2.speed': 2, 'ly.x': -0.6, 'ly.y': 0.05,
+      'fb.decay': 0.6, 'co.palette': 6, 'co.contrast': 1.5, 'co.grain': 0.12, 'co.scan': 0.2 },
+    mods: [['snare', 'fb.mosh', 0.4, { d: 0.1 }], ['hat', 'co.jitter', 0.3], ['kick', 'co.exposure', 0.3]],
+    stamps: {}, calm: { 'g1.speed': 0.25, 'g2.amount': 0 }, build: { 'g1.speed': 2 } },
+  // ---- P2.8: Kombinationen (Slot 2 als Maske / Differenz / Stanze) ----
+  { name: 'Blinds', tags: ['drop'], base: {
+      'g1.amount': 2, 'g1.type': 0, 'g1.scale': 1, 'g1.speed': 1, 'g1.detail': 0.45, 'g1.react': 1.3, 'g1.depth': 1.1, 'g1.thick': 2,
+      'g2.amount': 1, 'g2.type': 6, 'g2.scale': 1, 'g2.speed': 1.3, 'g2.detail': 0.1, 'g2.react': 2, 'g2.thick': 6, 'gl.blend': 1,
+      'ly.x': -0.2, 'ly.y': 0.2, 'fb.decay': 0.82, 'co.palette': 2, 'co.contrast': 1.4, 'co.grain': 0.14, 'co.halation': 0.3 },
+    mods: [['kick', 'co.exposure', 0.5], ['snare', 'fb.mosh', 0.4, { d: 0.12 }], ['hat', 'g2.detail', 0.1, { d: 0.05 }]],
+    stamps: {}, calm: { 'g1.speed': 0.25, 'g2.speed': 0.4 }, build: { 'g1.speed': 3 } },
+  { name: 'Shattered Sonar', tags: ['drop'], base: {
+      'g1.amount': 1.2, 'g1.type': 5, 'g1.scale': 1.1, 'g1.speed': 1, 'g1.detail': 0.6, 'g1.react': 1.2,
+      'g2.amount': 0.9, 'g2.type': 2, 'g2.scale': 0.8, 'g2.speed': 0.3, 'g2.react': 1.6, 'gl.blend': 2,
+      'ly.x': 0.3, 'fb.decay': 0.78, 'co.palette': 4, 'co.contrast': 1.45, 'co.grain': 0.13 },
+    mods: [['snare', 'co.slice', 0.3], ['kick', 'co.exposure', 0.4], ['bassLfoBi', 'g2.angle', 0.1]],
+    stamps: {}, calm: { 'g1.speed': 0.3, 'g2.react': 0.3 }, build: { 'g1.speed': 3 } },
+  { name: 'Cut Culture', tags: ['drop'], base: {
+      'g1.amount': 1.3, 'g1.type': 9, 'g1.thick': 1.2, 'g1.detail': 0.05, 'g1.react': 1,
+      'g2.amount': 0.9, 'g2.type': 14, 'g2.detail': 0.5, 'g2.speed': 1, 'g2.react': 2, 'g2.thick': 2, 'gl.blend': 3,
+      'rd.feed': 0.055, 'rd.kill': 0.062, 'rd.speed': 1, 'rd.seed': 1, 'rd.scale': 1.2,
+      'fb.decay': 0.6, 'co.palette': 7, 'co.contrast': 1.5, 'co.grain': 0.14, 'co.exposure': 1.5 },
+    mods: [['bassLfo', 'rd.speed', 0.4], ['kick', 'co.exposure', 0.4]],
+    stamps: {}, calm: { 'rd.speed': 0.3, 'g2.react': 0.3 }, build: { 'rd.speed': 1.8 } },
+  { name: 'Woven', tags: ['drop'], base: {
+      'g1.amount': 1.4, 'g1.type': 8, 'g1.scale': 1, 'g1.speed': 0.5, 'g1.detail': 0.6, 'g1.react': 1.2, 'g1.thick': 1.6,
+      'g2.amount': 1, 'g2.type': 10, 'g2.scale': 1.4, 'g2.speed': 0.5, 'g2.detail': 0.05, 'g2.depth': 1.3, 'g2.react': 1.5, 'g2.thick': 5, 'gl.blend': 1,
+      'ly.x': -0.25, 'fb.decay': 0.75, 'co.palette': 3, 'co.contrast': 1.4, 'co.grain': 0.12 },
+    mods: [['kick', 'co.exposure', 0.4], ['snare', 'g2.depth', -0.5, { d: 0.25 }], ['bassLfoBi', 'g1.angle', 0.06]],
+    stamps: {}, calm: { 'g1.speed': 0.15, 'g2.react': 0.3 }, build: { 'g2.detail': 0.6 } },
+  { name: 'Orbit Dust', tags: ['drop'], base: {
+      'g1.amount': 1.1, 'g1.type': 4, 'g1.scale': 1, 'g1.speed': 1, 'g1.detail': 0.4, 'g1.depth': 1.5, 'g1.angle': -0.4, 'g1.react': 1.3,
+      'g2.amount': 0.6, 'g2.type': 12, 'g2.scale': 0.7, 'g2.detail': 0.3, 'g2.react': 1.5,
+      'pt.amount': 0.4, 'pt.shape': 4, 'pt.size': 0.9, 'pt.attract': 2,
+      'ly.x': -0.35, 'ly.y': 0.1, 'fb.decay': 0.86, 'co.palette': 6, 'co.contrast': 1.4, 'co.grain': 0.13, 'co.bloom': 0.9 },
+    mods: [['snare', 'pt.burst', 2], ['bassNote', 'g1.angle', 0.2, { d: 0.5 }], ['kick', 'co.exposure', 0.4]],
+    stamps: {}, calm: { 'g1.speed': 0.2, 'pt.amount': 0.15 }, build: { 'g1.speed': 3 } },
+  { name: 'Seismic Strings', tags: ['drop'], base: {
+      'g1.amount': 1, 'g1.type': 11, 'g1.scale': 1.2, 'g1.speed': 1, 'g1.detail': 0.3, 'g1.react': 1.4, 'g1.depth': 1.6,
+      'wv.amount': 0.7, 'wv.mode': 0, 'wv.copies': 3, 'wv.spread': 0.6, 'wv.amp': 1.2, 'wv.zoom': 3, 'wv.rot': 1.5708, 'wv.width': 1.4, 'wv.scale': 0.55,
+      'ly.x': 0.3, 'fb.decay': 0.8, 'co.palette': 0, 'co.contrast': 1.45, 'co.grain': 0.14, 'co.dust': 0.5 },
+    mods: [['kick', 'wv.amp', 0.6], ['snare', 'co.slice', 0.3], ['bassLfoBi', 'g1.angle', 0.05]],
+    stamps: {}, calm: { 'wv.amount': 0.3, 'g1.react': 0.3 }, build: { 'wv.copies': 6 } },
   // ---- Breakdown-/Build-Presets (Director nimmt sie nur, wenn das aktuelle Preset keinen calm-Block hat oder im Modus «switch»)
   { name: 'Low Smoke', tags: ['breakdown'], base: {
       'fb.decay': 0.972, 'fb.flow': 0.005, 'fb.flowScale': 1.4, 'fb.flowSpeed': 0.05, 'fb.blur': 0.55, 'fb.zoom': -0.001, 'ly.y': -0.25,
@@ -1957,6 +2088,9 @@ function randomPreset(tag = 'drop', seed = Math.random() * 1e9 | 0) {
   const gens = ['g1.amount', 'g1.amount', 'g1.amount', 'pt.amount', 'sd.amount', 'rb.amount'], lead = pick(gens);
   for (const g of ['g1.amount', 'pt.amount', 'sd.amount', 'rb.amount']) base[g] = g === lead ? lerp(0.9, 1.3, r()) : (r() < 0.3 ? lerp(0.2, 0.5, r()) : 0);
   base['g2.amount'] = r() < 0.45 ? lerp(0.2, 0.5, r()) : 0;
+  base['gl.blend'] = 0;
+  if (base['g1.amount'] > 0.8 && r() < 0.3) { base['g2.amount'] = lerp(0.7, 1.1, r()); base['gl.blend'] = 1 + Math.floor(r() * 3); }   // Maske/Differenz/Stanze
+  base['wv.amount'] = r() < 0.18 ? lerp(0.6, 1.2, r()) : 0;
   if (base['g2.amount'] && base['g2.type'] === base['g1.type']) base['g2.type'] = (base['g1.type'] + 3) % 10;
   if (base['g1.amount'] > 0.8) {   // Generator führt: scharf (wenig Nachleuchten), Felder nur als Beigabe, Belichtung zurückhaltend
     if (base['g1.type'] !== 8 && base['g1.type'] !== 9) base['fb.decay'] = lerp(0.6, 0.86, r());
@@ -2561,6 +2695,196 @@ fn gCulture(s: u32, uv: vec2f) -> f32 {
   return mix(edge, smoothstep(0.18, 0.4, c), gp(s, 4u) * 0.6) * (0.6 + 0.6 * gp(s, 5u) * sys.ek);
 }
 
+// 10 MOIRÉ – zwei Raster (Linien oder Ringe) überlagert; Bass-LFO und Kick verdrehen sie gegeneinander → Interferenz
+fn gMoire(s: u32, p: vec2f) -> f32 {
+  let f = focal(); let sc = gp(s, 2u); let q = p - f; let re = gp(s, 5u);
+  let fq = (40.0 + 140.0 * gp(s, 4u)) / sc;
+  let a1 = gp(s, 6u) + sys.time * 0.02 * gp(s, 3u);
+  let a2 = a1 + 0.035 + 0.09 * (sys.lfo - 0.5) * re + 0.05 * sys.ek * re;
+  let o2 = vec2f(0.17, -0.11) * sc * (1.0 + 0.5 * sin(sys.time * 0.13 * gp(s, 3u)));
+  var g1 = 0.0; var g2 = 0.0;
+  if (gp(s, 8u) < 1.0) { g1 = sin((rot2(a1) * q).x * fq); g2 = sin((rot2(a2) * (q - o2)).x * fq); }
+  else { g1 = sin(length(q) * fq - sys.time * gp(s, 3u)); g2 = sin(length(q - o2) * fq - sys.time * gp(s, 3u) * 1.07); }
+  let w = 0.25 + 0.1 * gp(s, 7u);
+  let v = smoothstep(1.0 - w, 1.0, g1 * 0.5 + 0.5) * smoothstep(1.0 - w, 1.0, g2 * 0.5 + 0.5);
+  return v * 1.6 * (0.45 + 0.8 * spec(0.35, 0.0)) * smoothstep(1.7, 0.2, length(q) / sc);
+}
+
+// 11 STRINGS – gespannte Saiten; ihre Obertöne (1.–4. Mode) schwingen mit ihrem Band, Kick zupft
+fn gStrings(s: u32, p: vec2f) -> f32 {
+  let f = focal(); let q = rot2(gp(s, 6u)) * (p - f); let sc = gp(s, 2u); let re = gp(s, 5u);
+  let n = 6.0 + floor(gp(s, 4u) * 26.0); let W = 1.8 * sc; let L = 0.3 + 1.6 * sc * gp(s, 8u) * 0.6;
+  if (abs(q.y) > L * 0.5) { return 0.0; }
+  let sp = W / n; let yy = q.y / L + 0.5; let px = PX();
+  let i0 = floor((q.x + W * 0.5) / sp);
+  var col = 0.0;
+  for (var j = -1; j <= 1; j++) {
+    let i = i0 + f32(j);
+    if (i < 0.0 || i >= n) { continue; }
+    let b = i / max(1.0, n - 1.0); let lv = spec(b, 0.0);
+    var dx = 0.0;
+    for (var k = 1; k <= 4; k++) {
+      let fk = f32(k);
+      let a = lv * (0.5 / fk) + select(0.0, sys.ek * re * 0.6, k == 1);
+      dx += a * sin(fk * 3.14159265 * yy) * cos(sys.time * gp(s, 3u) * (6.0 + 3.0 * b) * fk + i * 1.7);
+    }
+    let x = -W * 0.5 + (i + 0.5) * sp + dx * sp * 0.9;
+    col = max(col, aa(q.x - x, px * gp(s, 7u)) * (0.35 + 0.9 * lv));
+  }
+  return col * smoothstep(0.0, 0.05, yy) * smoothstep(1.0, 0.95, yy);
+}
+
+// 12 CONSTELLATION – Sternfeld mit Verbindungen; Sterne hell nach ihrem Band, Snare zündet Linien
+fn sdSeg(p: vec2f, a: vec2f, b: vec2f) -> f32 { let pa = p - a; let ba = b - a; let h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h); }
+fn gConst(s: u32, p: vec2f) -> f32 {
+  let f = focal(); let c = 0.22 * gp(s, 2u); let q = (rot2(gp(s, 6u)) * (p - f)) / c; let re = gp(s, 5u);
+  let g = floor(q); let px = PX() / c;
+  var st: array<vec2f, 9>; var hs: array<f32, 9>;
+  var k = 0;
+  for (var j = -1; j <= 1; j++) { for (var i = -1; i <= 1; i++) {
+    let cell = g + vec2f(f32(i), f32(j)); let h = hash22(cell + gp(s, 9u));
+    st[k] = cell + 0.5 + 0.38 * sin(TAU * h + sys.time * 0.15 * gp(s, 3u)); hs[k] = hash21(cell * 1.3 + gp(s, 9u)); k++;
+  } }
+  var col = 0.0;
+  for (var a = 0; a < 9; a++) {
+    let lv = spec(hs[a], 0.0);
+    col = max(col, aa(length(q - st[a]), px * (1.5 + 3.0 * lv * gp(s, 7u))) * (0.4 + lv));
+    for (var b = a + 1; b < 9; b++) {
+      let d = length(st[a] - st[b]);
+      let ph = hash11(hs[a] * 31.0 + hs[b] * 17.0);
+      if (d < 1.45 && ph > 1.0 - gp(s, 4u)) {
+        let lit = step(0.75, hash11(ph * 13.0 + sys.cs)) * sys.es * re;
+        col = max(col, aa(sdSeg(q, st[a], st[b]), px * gp(s, 7u) * 0.7) * (0.12 + 0.8 * lit));
+      }
+    }
+  }
+  return col;
+}
+
+// 13 PHYLLOTAXIS – Punkte im Goldenen Winkel, Grösse aus dem Spektrum (innen tief, aussen hoch), dreht im Beat
+fn gPhyllo(s: u32, p: vec2f) -> f32 {
+  let f = focal(); let q = rot2(gp(s, 6u) + sys.beat * 0.0625 * gp(s, 3u)) * (p - f);
+  let c = 0.028 * gp(s, 2u); let N = 200.0 + 900.0 * gp(s, 4u); let re = gp(s, 5u);
+  let r = length(q); let i0 = (r / c) * (r / c);
+  if (i0 > N + 40.0) { return 0.0; }
+  let W = min(48.0, 2.0 * sqrt(i0) + 6.0); var col = 0.0;
+  for (var k = 0; k < 96; k++) {
+    let i = floor(i0 - W) + f32(k);
+    if (f32(k) > 2.0 * W) { break; }
+    if (i < 1.0 || i > N) { continue; }
+    let a = i * 2.39996323; let pos = c * sqrt(i) * vec2f(cos(a), sin(a));
+    let u = i / N; let lv = spec(u, u * 0.3);
+    let sz = c * 0.5 * (0.15 + 0.85 * lv) * (1.0 + 0.6 * re * sys.ek * (1.0 - u));
+    col = max(col, smoothstep(PX() * 1.2, 0.0, length(q - pos) - sz) * (0.35 + 0.8 * lv));
+  }
+  return col;
+}
+
+// 14 PARTITION – rekursive Raumteilung (brutalistisch); neue Teilung mit jeder Snare, einzelne Felder füllen sich mit ihrem Band
+fn gPartition(s: u32, p: vec2f) -> f32 {
+  var lo = vec2f(-sys.aspect, -1.0); var hi = vec2f(sys.aspect, 1.0);
+  let seed = floor(sys.cs / max(1.0, round(gp(s, 3u) * 2.0))) + gp(s, 9u);
+  var id = 1.0; var line = 0.0; let px = PX(); let depth = 3 + i32(gp(s, 4u) * 5.0);
+  for (var d = 0; d < 8; d++) {
+    if (d >= depth) { break; }
+    let h = hash11(id * 17.31 + seed * 3.7);
+    let t = mix(0.28, 0.72, hash11(id * 3.17 + seed)) + 0.04 * (sys.lfo - 0.5);
+    let sz = hi - lo;
+    if ((sz.x > sz.y) != (h < 0.2)) {
+      let xs = mix(lo.x, hi.x, t); line = max(line, aa(p.x - xs, px * gp(s, 7u)));
+      if (p.x < xs) { hi.x = xs; id = id * 2.0; } else { lo.x = xs; id = id * 2.0 + 1.0; }
+    } else {
+      let ys = mix(lo.y, hi.y, t); line = max(line, aa(p.y - ys, px * gp(s, 7u)));
+      if (p.y < ys) { hi.y = ys; id = id * 2.0; } else { lo.y = ys; id = id * 2.0 + 1.0; }
+    }
+    if (d > 1 && hash11(id * 7.7 + seed) < 0.18) { break; }
+  }
+  let b = hash11(id * 5.71 + seed); let lv = spec(b, 0.0);
+  let fill = step(0.78, hash11(id * 9.13 + seed * 1.3)) * lv * gp(s, 5u) * 0.45;
+  let hatch = step(0.5, fract((p.x + p.y) * 60.0 / gp(s, 2u))) * step(0.6, hash11(id * 2.3 + seed)) * fill;
+  return line * 0.7 + max(fill * 0.35, hatch);
+}
+
+// 15 LIGHTNING – Entladung vom Fokus bei jeder Snare, Richtung pro Schlag neu; Kick lässt einen kleinen Ast flackern
+fn bolt(q: vec2f, dir: vec2f, len: f32, seed: f32, w: f32) -> f32 {
+  let u = dot(q, dir) / len; if (u < 0.0 || u > 1.0) { return 0.0; }
+  let n = dot(q, vec2f(-dir.y, dir.x));
+  var disp = 0.0; var amp = 0.18 * len; var fr = 3.0;
+  for (var k = 0; k < 5; k++) { disp += (vnoise(vec2f(u * fr, seed + f32(k) * 7.1)) - 0.5) * amp; amp *= 0.5; fr *= 2.1; }
+  disp *= smoothstep(0.0, 0.08, u);
+  return aa(n - disp, w * (1.3 - u)) + 0.25 * aa(n - disp, w * 6.0 * (1.3 - u));
+}
+fn gLightning(s: u32, p: vec2f) -> f32 {
+  let f = focal(); let q = p - f; let re = gp(s, 5u); let px = PX() * gp(s, 7u); let L = 1.4 * gp(s, 2u);
+  let an = hash11(sys.cs * 1.618 + gp(s, 9u)) * TAU; let dir = vec2f(cos(an), sin(an));
+  let fade = exp(-sys.ts * (10.0 - 6.0 * gp(s, 4u)));
+  var c = bolt(q, dir, L, sys.cs * 3.3, px);
+  let bp = dir * L * mix(0.3, 0.6, hash11(sys.cs * 5.1)); let ba = an + mix(-0.9, 0.9, hash11(sys.cs * 7.7));
+  c = max(c, bolt(q - bp, vec2f(cos(ba), sin(ba)), L * 0.5, sys.cs * 9.1, px * 0.7) * 0.8);
+  let ka = hash11(sys.ck * 2.2) * TAU;
+  let ck = bolt(q, vec2f(cos(ka), sin(ka)), L * 0.35, sys.ck * 4.4, px * 0.6) * exp(-sys.tk * 14.0) * 0.6;
+  return (c * fade + ck) * re;
+}
+
+// 16 RAIN – fallende Spuren in Spalten, Dichte aus den Hats, Länge aus ihrem Band
+fn gRain(s: u32, p: vec2f) -> f32 {
+  let f = focal(); let q = rot2(gp(s, 6u)) * (p - f); let cw = 0.014 * gp(s, 2u); let re = gp(s, 5u);
+  let col = floor(q.x / cw); let lx = (fract(q.x / cw) - 0.5) * cw;
+  let r = hash11(col * 1.37 + gp(s, 9u)); let P = 0.8 + 1.6 * hash11(col * 3.9);
+  let v = (0.6 + 1.6 * r) * gp(s, 3u);
+  let y = (q.y + sys.time * v) / P + r * 7.3; let cell = floor(y); let yy = fract(y);
+  let on = step(hash11(cell * 1.9 + col * 0.37), 0.25 + 0.6 * gp(s, 4u) * (0.5 + sys.eh * re));
+  let lv = spec(r, 0.0); let len = (0.05 + 0.3 * lv) / P;
+  let tail = smoothstep(len, 0.0, yy) * step(0.0, yy);
+  return on * tail * aa(lx, PX() * gp(s, 7u) * 1.1) * (0.6 + lv) * 2.0;
+}
+
+// 17 CAUSTICS – Licht durch bewegtes Wasser; Bass bewegt die Oberfläche, Kick blitzt
+fn gCaustics(s: u32, p: vec2f) -> f32 {
+  let f = focal(); var q = (rot2(gp(s, 6u)) * (p - f)) * 2.2 / gp(s, 2u) + gp(s, 9u);
+  let t = sys.time * 0.35 * gp(s, 3u) + sys.lfo * gp(s, 5u) * 0.6;
+  q += 0.25 * vec2f(sin(q.y * 1.7 + t), cos(q.x * 1.3 - t * 0.8));          // Wasseroberfläche verbiegt das Netz
+  let e1 = voro(q * 1.4, t).y; let e2 = voro(q * 2.3 + 5.0, -t * 1.3).y;
+  let k = 10.0 + 18.0 * (1.0 - gp(s, 4u));
+  let v = exp(-e1 * k) * 0.8 + exp(-e2 * k * 1.3) * 0.55;
+  return v * (0.45 + 0.7 * spec(0.15, 0.0) + 0.6 * sys.ek * gp(s, 5u)) * smoothstep(1.8, 0.3, length(p - f) / gp(s, 2u));
+}
+
+// 18 FRAMES – pro Beat entsteht ein Rahmen am Fokus und wächst nach aussen; Helligkeit = ob auf diesem Beat ein Kick war
+fn gFrames(s: u32, p: vec2f) -> f32 {
+  let f = focal(); let q0 = p - f; let px = PX() * gp(s, 7u); var col = 0.0; let re = gp(s, 5u);
+  let bd = sys.bdur * 0.25; let nb = 10.0;
+  for (var k = 0; k < 10; k++) {
+    let born = floor(sys.beat) - f32(k); let a = sys.beat - born;
+    let q = rot2(gp(s, 6u) + born * 0.13 * gp(s, 4u)) * q0;
+    let size = a * 0.18 * gp(s, 2u) * gp(s, 3u);
+    let d = max(abs(q.x) * mix(1.0, 0.6, gp(s, 8u) - 0.5), abs(q.y)) - size;
+    let age = a * bd / HSEC; let ev = hb(7.0, age);
+    let w = 0.25 + 0.75 * max(ev.r, ev.g) * re;
+    col = max(col, aa(d, px * (1.0 + 2.0 * ev.r)) * w * (1.0 - a / nb));
+  }
+  return col;
+}
+
+// 19 CIPHER – Zeilen aus Strichmarken (Code ohne Schrift), Zeile wird pro Takt neu gesetzt und im 16tel-Raster «getippt»
+fn gCipher(s: u32, p: vec2f) -> f32 {
+  let f = focal(); let q = rot2(gp(s, 6u)) * (p - f); let rh = 0.045 * gp(s, 2u);
+  let rows = 4.0 + floor(gp(s, 4u) * 14.0);
+  let row = floor(q.y / rh); if (abs(row + 0.5) > rows * 0.5) { return 0.0; }
+  let ly = fract(q.y / rh); let cw = rh * 0.55; let span = 1.2 * sys.aspect * gp(s, 8u);
+  if (q.x < -0.1 || q.x > span) { return 0.0; }
+  let c = floor(q.x / cw); let lx = fract(q.x / cw);
+  let barSeed = floor(sys.bar) + gp(s, 9u);
+  let h = hash21(vec2f(c, row + barSeed * 13.0));
+  let wdt = select(0.85, select(0.35, 0.6, h > 0.75), h > 0.6);
+  let mark = step(0.38, h) * step(lx, wdt) * step(0.25, ly) * step(ly, 0.65);
+  let reveal = fract(sys.bar * gp(s, 3u)) * span * 1.15 + hash11(row) * 0.1;
+  let shown = step(q.x, reveal);
+  let lv = spec(hash11(row * 2.7 + barSeed), 0.0);
+  let cursor = aa(q.x - reveal, cw * 0.3) * step(0.15, ly) * step(ly, 0.75) * 0.8;
+  return mark * shown * (0.35 + 0.8 * lv + 0.5 * sys.eh * gp(s, 5u)) + cursor;
+}
+
 fn gen(s: u32, p: vec2f, uv: vec2f) -> f32 {
   let ty = u32(round(gp(s, 1u)));
   switch ty {
@@ -2573,14 +2897,30 @@ fn gen(s: u32, p: vec2f, uv: vec2f) -> f32 {
     case 6u: { return gStreaks(s, p); }
     case 7u: { return gDots(s, p); }
     case 8u: { return gFilament(s, p); }
-    default: { return gCulture(s, uv); }
+    case 9u: { return gCulture(s, uv); }
+    case 10u: { return gMoire(s, p); }
+    case 11u: { return gStrings(s, p); }
+    case 12u: { return gConst(s, p); }
+    case 13u: { return gPhyllo(s, p); }
+    case 14u: { return gPartition(s, p); }
+    case 15u: { return gLightning(s, p); }
+    case 16u: { return gRain(s, p); }
+    case 17u: { return gCaustics(s, p); }
+    case 18u: { return gFrames(s, p); }
+    default: { return gCipher(s, p); }
   }
 }
 @fragment fn fs(in: VO) -> @location(0) vec4f {
   let p = vec2f((in.uv.x * 2.0 - 1.0) * sys.aspect, 1.0 - in.uv.y * 2.0);
-  var c = 0.0;
-  if (gp(0u, 0u) > 0.001) { c += gen(0u, p, in.uv) * gp(0u, 0u); }
-  if (gp(1u, 0u) > 0.001) { c += gen(1u, p, in.uv) * gp(1u, 0u); }
+  var a = 0.0; var b = 0.0;
+  if (gp(0u, 0u) > 0.001) { a = gen(0u, p, in.uv) * gp(0u, 0u); }
+  if (gp(1u, 0u) > 0.001) { b = gen(1u, p, in.uv) * gp(1u, 0u); }
+  // Mischung der Slots: 0 addieren · 1 Slot 2 ist Maske für Slot 1 · 2 Differenz · 3 Slot 2 stanzt Slot 1 aus
+  let m = u32(round(pv(GL_BLEND)));
+  var c = a + b;
+  if (m == 1u) { c = a * smoothstep(0.03, 0.35, b) * 1.4 + b * 0.06; }
+  else if (m == 2u) { c = abs(a - b) * 1.2; }
+  else if (m == 3u) { c = a * (1.0 - smoothstep(0.03, 0.3, b)) + b * 0.12; }
   return vec4f(vec3f(c * 0.6), 1.0);
 }`;
 
@@ -2613,6 +2953,35 @@ const WGSL_RD = `${BIND_SP}
   return vec4f(1.0 - clamp(nA, 0.0, 1.0), clamp(nB, 0.0, 1.0), 0.0, 1.0);
 }`;
 
+// Wellenform (P2.8): 1023 Segmente pro Kopie als Quads, Helligkeit wie beim Vektor-Monitor (schneller Strahl = dunkler)
+const WGSL_WAVE = `${BIND_SP}
+@group(0) @binding(2) var<storage, read> wave: array<f32>;   // 0–1023 links, 1024–2047 rechts
+fn wpt(i: u32, k: f32) -> vec2f {
+  let m = u32(round(pv(WV_MODE))); let j = min(i, 1023u);
+  let L = wave[j]; let R = wave[1024u + j]; let M = 0.5 * (L + R); let u = f32(j) / 1023.0;
+  let amp = pv(WV_AMP) * (1.0 + pv(WV_REACT) * sys.ek); let sc = pv(WV_SCALE);
+  var v = vec2f(0.0);
+  if (m == 0u) { v = vec2f((u * 2.0 - 1.0) * sys.aspect * 0.95 * sc, M * amp * 0.45 * sc + (k - 0.0) * pv(WV_SPREAD) * 0.22); }
+  else if (m == 1u) { v = vec2f(L - R, L + R) * 0.7071 * amp * 0.45 * sc * (1.0 + k * pv(WV_SPREAD)); }
+  else if (m == 2u) { let a = u * TAU; v = vec2f(cos(a), sin(a)) * sc * 0.42 * (1.0 + k * pv(WV_SPREAD)) * (1.0 + M * amp * 0.5); }
+  else { let a = u * TAU * 3.0; v = vec2f(cos(a), sin(a)) * sc * (0.04 + 0.45 * u) * (1.0 + k * pv(WV_SPREAD)) * (1.0 + M * amp * 0.45); }
+  return rot2(pv(WV_ROT) + k * pv(WV_TWIST)) * v + focal();
+}
+struct VW { @builtin(position) pos: vec4f, @location(0) a: f32, @location(1) e: f32 };
+@vertex fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VW {
+  let seg = ii % 1023u; let k = f32(ii / 1023u); let cps = max(1.0, round(pv(WV_COPIES)));
+  let a = wpt(seg, k); let b = wpt(seg + 1u, k);
+  let t = b - a; let len = max(length(t), 1e-6); let tn = t / len; let nr = vec2f(-tn.y, tn.x);
+  let w = pv(WV_WIDTH) / sys.res.y;
+  var cx = array<f32, 6>(0.0, 1.0, 0.0, 0.0, 1.0, 1.0); var cy = array<f32, 6>(-1.0, -1.0, 1.0, 1.0, -1.0, 1.0);
+  let x = cx[vi]; let y = cy[vi];
+  let pos = mix(a, b, x) + nr * w * y + tn * w * (x * 2.0 - 1.0);
+  var o: VW; o.pos = vec4f(pos.x / sys.aspect, pos.y, 0.0, 1.0);
+  let speedPx = len * sys.res.y * 0.5;
+  o.a = pv(WV_AMOUNT) * (1.0 - 0.75 * k / cps) * clamp(2.5 / max(speedPx, 0.5), 0.12, 1.0); o.e = y; return o;
+}
+@fragment fn fs(in: VW) -> @location(0) vec4f { let g = pow(max(0.0, 1.0 - abs(in.e)), 1.5); return vec4f(vec3f(in.a * g * 0.3), 1.0); }`;
+
 class Engine {
   async init(canvas, nParticles) {
     if (!navigator.gpu) throw new Error('WebGPU nicht verfügbar (navigator.gpu fehlt)');
@@ -2629,7 +2998,7 @@ class Engine {
       if (err.length) throw new Error(`WGSL ${name}: ` + err.map(e => `${e.lineNum}:${e.linePos} ${e.message}`).join(' | '));
       return m;
     };
-    const [mC, mP, mR, mS, mW, mB, mO, mF, mG, mRd] = await Promise.all([['compute', WGSL_COMPUTE], ['points', WGSL_POINTS], ['ribbon', WGSL_RIBBON], ['sdf', WGSL_SDF], ['warp', WGSL_WARP], ['bloom', WGSL_BLOOM], ['comp', WGSL_COMP], ['field', WGSL_FIELD], ['gen', WGSL_GEN], ['rd', WGSL_RD]].map(([n, c]) => mk(n, c)));
+    const [mC, mP, mR, mS, mW, mB, mO, mF, mG, mRd, mWv] = await Promise.all([['compute', WGSL_COMPUTE], ['points', WGSL_POINTS], ['ribbon', WGSL_RIBBON], ['sdf', WGSL_SDF], ['warp', WGSL_WARP], ['bloom', WGSL_BLOOM], ['comp', WGSL_COMP], ['field', WGSL_FIELD], ['gen', WGSL_GEN], ['rd', WGSL_RD], ['wave', WGSL_WAVE]].map(([n, c]) => mk(n, c)));
     const add = { color: { srcFactor: 'one', dstFactor: 'one', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one', operation: 'add' } };
     const F16 = 'rgba16float';
     const rp = (m, fs, fmt, vs = 'vsFull', topo = 'triangle-list', blend) => dev.createRenderPipeline({ layout: 'auto', vertex: { module: m, entryPoint: vs },
@@ -2639,6 +3008,8 @@ class Engine {
     this.pRibbon = rp(mR, 'fs', F16, 'vs', 'triangle-strip', add);
     this.pField = rp(mF, 'fs', F16, 'vsFull', 'triangle-list', add);
     this.pGen = rp(mG, 'fs', F16, 'vsFull', 'triangle-list', add);
+    this.pWave = rp(mWv, 'fs', F16, 'vs', 'triangle-list', add);
+    this.waveBuf = dev.createBuffer({ size: 2048 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     this.pRd = rp(mRd, 'fs', F16);
     this.pSdf = rp(mS, 'fs', F16); this.pWarp = rp(mW, 'fs', F16); this.pBloom = rp(mB, 'fs', F16); this.pComp = rp(mO, 'fs', this.format);
     // Probe: dasselbe Composite in 64×36 rgba8 → Readback für Qualitätscheck (Randomizer, Editor)
@@ -2668,6 +3039,7 @@ class Engine {
     this.bgCompute = bg(this.pCompute, [...this.sp, { buffer: this.partBuf }]);
     this.bgPoints = bg(this.pPoints, [...this.sp, { buffer: this.partBuf }]);
     this.bgRibbon = bg(this.pRibbon, [...this.sp, { buffer: this.histBuf }]);
+    this.bgWave = bg(this.pWave, [...this.sp, { buffer: this.waveBuf }]);
     this.bgSdf = bg(this.pSdf, this.sp);
     this.bgField = bg(this.pField, [...this.sp, { buffer: this.stampBuf }, { buffer: this.histBuf }]);
     this.sys = new Float32Array(28); this.cur = 0; this.frameN = 0; this.camZ = 0; this.rdCur = 0;
@@ -2714,6 +3086,7 @@ class Engine {
     s[24] = (ex.ck || 0) !== this.lastCk ? 1 : 0; s[25] = (ex.cs || 0) !== this.lastCs ? 1 : 0; this.lastCk = ex.ck || 0; this.lastCs = ex.cs || 0;
     q.writeBuffer(this.sysBuf, 0, s); q.writeBuffer(this.prmBuf, 0, params); q.writeBuffer(this.histBuf, 0, hist); q.writeBuffer(this.stampBuf, 0, stamps);
     if (ex.histTex) q.writeTexture({ texture: this.histTex }, ex.histTex, { bytesPerRow: 1024 }, [256, 8]);
+    if (ex.wave) q.writeBuffer(this.waveBuf, 0, ex.wave);
     const enc = dev.createCommandEncoder();
     const pass = (view, load = 'clear') => enc.beginRenderPass({ colorAttachments: [{ view, loadOp: load, clearValue: [0, 0, 0, 1], storeOp: 'store' }] });
     const ptOn = params[PI['pt.amount']] > 0.001, rbOn = params[PI['rb.amount']] > 0.001;
@@ -2729,6 +3102,7 @@ class Engine {
     if (g1 || g2) { p.setPipeline(this.pGen); p.setBindGroup(0, this.bgGen[this.rdCur]); p.draw(3); }
     if (ptOn) { p.setPipeline(this.pPoints); p.setBindGroup(0, this.bgPoints); p.draw(this.N); }
     if (rbOn) { p.setPipeline(this.pRibbon); p.setBindGroup(0, this.bgRibbon); p.draw(512); }
+    if (params[PI['wv.amount']] > 0.001) { p.setPipeline(this.pWave); p.setBindGroup(0, this.bgWave); p.draw(6, 1023 * Math.max(1, Math.round(params[PI['wv.copies']]))); }
     if (params[PI['fd.amount']] > 0.001 || params[PI['st.amount']] > 0.001) { p.setPipeline(this.pField); p.setBindGroup(0, this.bgField); p.draw(3); }
     p.end();
     p = pass(this.sdf.createView()); p.setPipeline(this.pSdf); p.setBindGroup(0, this.bgSdf); p.draw(3); p.end();
@@ -2791,7 +3165,7 @@ class Overlay {
     // ---------- Panel links: Status, Pattern, Visual ----------
     const L = 8, T = 8, PW = Math.min(470, w - 16); panel(L, T, PW, 368);
     let y = T + 8; const x = L + 10;
-    txt(x, y, 'QZB VISUAL ENGINE · P2.7', DIM, 11); y += 20;
+    txt(x, y, 'QZB VISUAL ENGINE · P2.8', DIM, 11); y += 20;
     row(x, y, 'QUELLE', `${s.src} · ${s.engine} · ${Math.round(s.fps)} fps`); y += 16;
     row(x, y, 'TEMPO', `${ck.bpm.toFixed(2)} BPM · ${ck.locked ? 'eingerastet' : 'sucht …'}${ck.halftime ? ' · HALFTIME' : ''}`, ck.locked ? INK : ACC); y += 16;
     { const fresh = an.gramJumpT !== undefined && now - an.gramJumpT < 4; row(x, y, 'RASTER', `Takt ${ck.barIndex} · Phrase ${ck.phraseBar + 1}/${an.cfg.structure.phraseBars} · Fehler ${(an.phaseErr * 1000).toFixed(1)} ms${fresh ? ' · NEU' : ''}`, fresh ? ACC : undefined); y += 16; }
@@ -2894,15 +3268,18 @@ const BUILTIN_JSON = new Map(PRESETS.map(p => [p.name, JSON.stringify(p)]));   /
 const PALETTES_DEFAULT = PALETTES.map(([n, st]) => [n, st.slice()]);
 
 const GROUPS = [
-  ['g1', 'Generator 1'], ['g2', 'Generator 2'], ['rd', 'Reaction-Diffusion (Generator «Culture»)'],
+  ['g1', 'Generator 1'], ['g2', 'Generator 2'], ['gl', 'Generator-Mischung'], ['wv', 'Wellenform'], ['rd', 'Reaction-Diffusion (Generator «Culture»)'],
   ['ly', 'Bildfokus'], ['fb', 'Feedback / Warp'], ['pt', 'Partikel'], ['sd', 'SDF-Szene'], ['rb', 'Bass-Ribbon'],
   ['fd', 'Analoge Felder'], ['st', 'Stempel'], ['co', 'Look / Composite'],
 ];
-const GEN_LABELS = { amount: 'Helligkeit', type: 'System (0 Terrain · 1 Matrix · 2 Shards · 3 Slabs · 4 Orbits · 5 Sonar · 6 Streaks · 7 Dots · 8 Filament · 9 Culture)',
+const GEN_LABELS = { amount: 'Helligkeit', type: 'System (0 Terrain · 1 Matrix · 2 Shards · 3 Slabs · 4 Orbits · 5 Sonar · 6 Streaks · 7 Dots · 8 Filament · 9 Culture · 10 Moiré · 11 Strings · 12 Constellation · 13 Phyllotaxis · 14 Partition · 15 Lightning · 16 Rain · 17 Caustics · 18 Frames · 19 Cipher)',
   scale: 'Grösse', speed: 'Tempo', detail: 'Detail', react: 'Reaktion (Kick/Snare)', angle: 'Winkel', thick: 'Strichstärke', depth: 'Tiefe/Neigung', seed: 'Variante' };
 const LABELS = {
   ...Object.fromEntries([1, 2].flatMap(k => Object.entries(GEN_LABELS).map(([a, b]) => [`g${k}.${a}`, b]))),
   'rd.feed': 'Feed', 'rd.kill': 'Kill', 'rd.speed': 'Wachstum', 'rd.seed': 'Impfen bei Kick/Snare', 'rd.scale': 'Musterweite',
+  'gl.blend': 'Mischung 1+2 (0 Add · 1 Maske · 2 Differenz · 3 Ausstanzen)',
+  'wv.amount': 'Helligkeit', 'wv.mode': 'Modus (0 Oszilloskop · 1 Goniometer · 2 Polar · 3 Spirale)', 'wv.amp': 'Ausschlag', 'wv.scale': 'Grösse', 'wv.width': 'Strahlbreite',
+  'wv.rot': 'Drehung', 'wv.copies': 'Kopien', 'wv.spread': 'Kopien-Abstand', 'wv.twist': 'Kopien-Drehung', 'wv.zoom': 'Zeitfenster (×21 ms)', 'wv.react': 'Kick-Reaktion',
   'fb.mosh': 'Datamosh', 'fb.moshSize': 'Datamosh-Blockgrösse', 'fb.smear': 'Smear', 'fb.smearAng': 'Smear-Richtung',
   'ly.x': 'Fokus X', 'ly.y': 'Fokus Y',
   'fb.decay': 'Nachleuchten', 'fb.zoom': 'Zoom', 'fb.rot': 'Rotation', 'fb.shiftX': 'Drift X', 'fb.shiftY': 'Drift Y', 'fb.flow': 'Curl-Flow', 'fb.flowScale': 'Flow-Massstab',
@@ -3172,9 +3549,24 @@ let intensity = 1; try { intensity = +(localStorage.getItem('qzb.intensity') || 
 const setIntensity = v => { intensity = Math.max(0.25, Math.min(4, v)); $('int').value = intensity; $('intV').textContent = intensity.toFixed(2); try { localStorage.setItem('qzb.intensity', intensity); } catch (e) {} };
 const hist = new Float32Array(256); let histPos = 0, histMean = 0, rndCount = 0;
 // Audio-Verlauf für die Generatoren: 256 Spalten × 8 Zeilen (Bänder + Event-Hüllkurven/Bass-LFO), 30 Spalten/s
+let centerOn = (() => { try { return localStorage.getItem('qzb.center') === '1'; } catch (e) { return false; } })(), centerMix = centerOn ? 1 : 0;
 const histTex = new Uint8Array(256 * 8 * 4); let histHead = 0, histAcc = 0; const evCount = { kick: 0, snare: 0, hat: 0 };
 let renderer = null, gpuErr = '';
 let ac = null, analyzer = null, srcNode = null, stream = null, aNode = null, fft = null, srcKind = '', engine = '';
+let waveSplit = null, waveL = null, waveR = null; const waveTmpL = new Float32Array(4096), waveTmpR = new Float32Array(4096), waveOut = new Float32Array(2048);
+// Wellenform holen: Trigger auf steigenden Nulldurchgang (tiefpass-geglättet) → stehendes Bild wie am Oszilloskop
+function captureWave(zoom, trigger) {
+  if (!waveL) return null;
+  waveL.getFloatTimeDomainData(waveTmpL); waveR.getFloatTimeDomainData(waveTmpR);
+  const z = Math.max(1, Math.min(4, zoom | 0)), need = 1023 * z + 1, win = 4096 - need;
+  let start = 0;
+  if (trigger && win > 8) {
+    let lp = 0, prev = 0;
+    for (let i = 0; i < win; i++) { const m = 0.5 * (waveTmpL[i] + waveTmpR[i]); lp += 0.08 * (m - lp); if (i > 16 && prev < 0 && lp >= 0) { start = i; break; } prev = lp; }
+  }
+  for (let i = 0; i < 1024; i++) { const j = Math.min(4095, start + i * z); waveOut[i] = waveTmpL[j]; waveOut[1024 + i] = waveTmpR[j]; }
+  return waveOut;
+}
 let pending = [], bus = {}, last = performance.now(), fps = 60, running = false, spec = null, prevMag = null;
 
 async function initGPU() {
@@ -3216,6 +3608,9 @@ async function ensureAudio() {
   }
   const mute = ac.createGain(); mute.gain.value = 0; aNode.connect(mute).connect(ac.destination);
   fft = ac.createAnalyser(); fft.fftSize = 2048; fft.smoothingTimeConstant = 0;
+  // Wellenform L/R für den Wellenform-Renderer (nur Darstellung, keine Analyse)
+  waveSplit = ac.createChannelSplitter(2); waveL = ac.createAnalyser(); waveR = ac.createAnalyser();
+  waveL.fftSize = waveR.fftSize = 4096; waveSplit.connect(waveL, 0); waveSplit.connect(waveR, 1);
 }
 
 function stopSource() {
@@ -3224,7 +3619,7 @@ function stopSource() {
   srcNode = null; stream = null;
 }
 function connect(node, toSpeakers) {
-  srcNode = node; node.connect(aNode); node.connect(fft); if (toSpeakers) node.connect(ac.destination);
+  srcNode = node; node.connect(aNode); node.connect(fft); node.connect(waveSplit); if (toSpeakers) node.connect(ac.destination);
 }
 function playBuffer(buf) {
   const s = ac.createBufferSource(); s.buffer = buf; s.loop = true; connect(s, true); s.start();
@@ -3298,6 +3693,9 @@ function loop(ts) {
   for (const e of due) { src.event(e); director.event(e, bus); stamps.spawn(e, director.active, bus, src, CONFIG.director); overlay.add(e, analyzer); }
   director.stateKick(bus);
   const params = director.update(src, dt);
+  // Mitte-Schalter: Bildfokus weich auf die Bildmitte ziehen (alle Systeme folgen ly.x/ly.y)
+  centerMix += ((centerOn ? 1 : 0) - centerMix) * Math.min(1, dt * 4);
+  if (centerMix > 0.001) { params[PI['ly.x']] *= 1 - centerMix; params[PI['ly.y']] *= 1 - centerMix; }
   // Bass-Ribbon: Verlauf der Bass-Bewegung (raster-synchroner LFO, sonst HPSS-Pegel), mittelwertfrei
   const bv = bus.continuous.bassLfoOk ? 0.5 * bus.continuous.bassLfo + 0.5 * bus.continuous.harm : bus.continuous.harm;
   histMean += 0.02 * (bv - histMean); hist.copyWithin(0, 1); hist[255] = (bv - histMean) * 2;
@@ -3314,7 +3712,8 @@ function loop(ts) {
   if (renderer) renderer.frame(params, now, dt, hist, stamps.buf, { intensity, bassPitch: src.v.bassPitch ?? 0.5, bassLfoBi: src.v.bassLfoBi || 0,
     beat: ck.beatPos, bar: ck.barIndex + ck.barPhase, rph: ck.barPhase, bdur: 240 / (ck.bpm || 174), lfo: src.v.bassLfo ?? 0.5,
     ek: src.env('kick', now), es: src.env('snare', now), eh: src.env('hat', now), ck: evCount.kick, cs: evCount.snare, ch: evCount.hat,
-    tk: since('kick'), ts: since('snare'), head: histHead - 1 + histAcc, histTex });
+    tk: since('kick'), ts: since('snare'), head: histHead - 1 + histAcc, histTex,
+    wave: params[PI['wv.amount']] > 0.001 ? captureWave(params[PI['wv.zoom']], Math.round(params[PI['wv.mode']]) !== 1) : null });
   const lat = (srcKind === 'LIVE' ? (ac.baseLatency || 0) : outLat) * 1000 + CONFIG.batchBlocks * CONFIG.blockSize / ac.sampleRate * 1000;
   overlay.draw({ bus, an: analyzer, fps, src: srcKind, engine: renderer ? engine : engine + '/noGPU', lat, spec, dir: director, srcObj: src, intensity });
 }
@@ -3358,6 +3757,8 @@ try { setAccent(+(localStorage.getItem('qzb.accent') ?? 1)); } catch (e) { setAc
 $('acc').oninput = e => setAccent(+e.target.value);
 const help = () => $('help').classList.toggle('hidden');
 $('hHelp').onclick = help; $('helpClose').onclick = help;
+const toggleCenter = () => { centerOn = !centerOn; try { localStorage.setItem('qzb.center', centerOn ? '1' : '0'); } catch (e) {} $('hCtr').classList.toggle('primary', centerOn); toast(centerOn ? 'Bildfokus: Mitte' : 'Bildfokus: wie im Preset'); };
+$('hCtr').onclick = toggleCenter; $('hCtr').classList.toggle('primary', centerOn);
 $('hMut').onclick = mutate; $('hFav').onclick = favorite; $('hEd').onclick = toggleEditor;
 document.getElementById('ed').addEventListener('click', e => { if (e.target.dataset && e.target.dataset.act === 'close') { overlay.hideRight = false; $('hEd').classList.remove('primary'); } });
 document.getElementById('ed').addEventListener('dblclick', e => { const id = e.target.dataset && e.target.dataset.reset; if (id) editor.reset(id); });
@@ -3371,6 +3772,7 @@ addEventListener('keydown', e => {
   else if (k === 't') tapNow();
   else if (k === 'r') downNow();
   else if (k === 'f') full();
+  else if (k === 'c') toggleCenter();
   else if (k === '[') analyzer && analyzer.nudge(-0.01 * 1000);
   else if (k === ']') analyzer && analyzer.nudge(0.01 * 1000);
   else if (k === 'escape' && editor.open) toggleEditor();

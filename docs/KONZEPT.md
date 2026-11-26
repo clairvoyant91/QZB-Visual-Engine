@@ -192,6 +192,14 @@ Feedback rückt in die zweite Reihe. Neu ist ein **Generator-Pass**, der in die 
 - 12 neue Presets: Telemetry, Sonar, Datamatrix, Fault Lines, Orbitals, Speedlines, Culture, Dot Screen, Slabs, Blob, Gates, Filament (Breakdown). Der Zufall bevorzugt Generatoren als Hauptsystem.
 - unklar: fps auf echter GPU. Einschätzung: Terrain (44 Reihen) und Filament (20 Rauschschritte) sind die teuersten Pässe; bei Bedarf Reihen/Schritte als Parameter herausziehen.
 
+### 3.1c Weitere Systeme, Wellenform, Mischmodi (seit Phase 2.8)
+- **Generator-Typen 10–19**: Moiré (zwei Raster, Bass/Kick verdrehen) · Strings (Saiten, Obertöne aus dem Band, Kick zupft) · Constellation (Sternfeld, Snare zündet Verbindungen) · Phyllotaxis (Goldener Winkel, Grösse aus Spektrum) · Partition (rekursive Raumteilung, neu pro Snare) · Lightning (Entladung pro Snare) · Rain (Spuren, Dichte aus Hats) · Caustics (Lichtnetz, Voronoi-Kanten verbogen) · Frames (Rahmen pro Beat, hell wenn Kick) · Cipher (Strichcode-Zeilen, pro Takt neu «getippt»).
+- **`gl.blend`**: Slot 2 als Maske für Slot 1, Differenz, Ausstanzen → Kombinationen statt nur Addition.
+- **Wellenform-Renderer** (`wv.*`): echtes Stereo-Signal als Leuchtspur, Modi Oszilloskop (triggerstabilisiert, steigender Nulldurchgang), Goniometer (L−R / L+R), Polar, Spirale; Kopien mit Abstand/Drehung; Helligkeit wie beim Vektor-Monitor (schneller Strahl = dunkler). Zeitfenster 21–85 ms (`wv.zoom`).
+  - **Abweichung vom Konzept (bewusst):** Die Wellenform kommt nicht über den Feature-Bus, sondern direkt von zwei `AnalyserNode`s (L/R) im Haupt-Thread. Sie ist reine Darstellung, die Analyse bleibt unberührt. Vorschlag: im Bus als «Darstellungsdaten» (`wave`) führen, ab Phase 3 vom Wrapper mitgeliefert.
+- **Mitte-Schalter** (HUD «Mitte», Taste C): zieht `ly.x/ly.y` weich auf 0 → alle Systeme mittig; global, im Browser gespeichert.
+- 20 neue Presets (insgesamt 43): Wellenform (Phosphor, Goniometer, Halo Scope, Coil, Seismic Strings), Systeme 10–19 (Interference, Harp, Night Chart, Sunflower, Brutalist, Discharge, Acid Rain, Pool, Pulse Frames, Transmission), Kombinationen (Blinds, Shattered Sonar, Cut Culture, Woven, Orbit Dust). Zufall: 30 % Mischmodus, 18 % Wellenform.
+
 ### 3.2 Parameter-Schema
 ~57 Parameter (`PARAMS` in `prototypes/phase2.html`): `[id, min, max, default, Randomizer-Bereich, diskret]`. Reihenfolge = GPU-Uniform-Index; die WGSL-Konstanten werden daraus generiert. Basis für Editor (UI automatisch aus dem Schema) und Randomizer.
 
@@ -275,6 +283,7 @@ Basiswerte aus den Randomizer-Bereichen des Schemas (35 % bleiben Default), mind
 ## 8. Status-Log
 
 - 25.11.2026 – Konzept erstellt.
+- 26.11.2026 – **Phase 2.8**: 10 weitere Generator-Systeme (3.1c), Mischmodi zwischen den Slots, Wellenform-Renderer (Abweichung vom Bus dokumentiert), Mitte-Schalter, 20 neue Presets (43 total). Analyse unverändert.
 - 26.11.2026 – **Phase 2.7**: Generator-Layer mit 10 Bildsystemen aus dem Audio-Verlauf (3.1b), Datamosh/Smear, 2 SDF-Szenen, Attraktor-Partikel, 12 neue Presets, weniger Kaleidoskop; Raster-Wächter (2.8e) für Schnitte/Tempo-/Phasensprünge, Testszenarien `cut`/`cut2`, Mix ohne Beatmatching. Synthetische Suite und DtD unverändert gut.
 - 26.11.2026 – **Phase 2.6** (Analyse, mit DtD-Drum-Stems von Thomas): Takt-Grammatik für die 1 (2.8b), Profile aus der Grammatik, Kick braucht HF-Transienten, DJ-Mix-Test + Pseudo-Referenz (2.8c), Stem-Referenz-Tool (2.9), Vocals vorbereitet/aus (2.8d), Overlay-Zeile «DIE 1». DtD: die 1 12 % → 92–94 %, Kick F1 16 → 63 %; 4-Track-Mix 22 % → 89–91 %; synthetische Suite gleich oder besser (Neuro Kick 81 → 84 %). Offen: Kick-Fehltreffer in drumlosen Teilen, Lock-Zeit bei gefilterten Intro-Drums, Vocals.
 - 25.11.2026 – **Phase 2.5**: Editor (UI aus dem Schema, Tabs Drop/Breakdown/Build mit Zustands-Vorschau, Routen, Stempel, Akzent, Paletten live), Preset-Speicher (localStorage, Favoriten, JSON-Export/-Import, Director-Bank), Randomizer v2 mit Bildmessung (Engine-Probe 64×36) + Belichtungskorrektur/Neu-Würfeln, Mutieren. Tasten E/M/S. Getestet mit SwiftShader: Speichern/Laden/Reload, Vorschau, Routen, Paletten, Probe-Werte plausibel (Luma 0.03–0.10 nach Korrektur, 1–3 Versuche). unklar: Probe-Latenz auf echter GPU (erwartet wenige Frames; in SwiftShader Sekunden). Analyse-Regression unverändert.
