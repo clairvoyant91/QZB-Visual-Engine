@@ -62,3 +62,40 @@ export function readMidi(file) {
   const sec = tick => { let t = 0, last = tempos[0]; for (const tm of tempos.slice(1)) { if (tm.tick > tick) break; t += (tm.tick - last.tick) / div * last.us / 1e6; last = tm; } return t + (tick - last.tick) / div * last.us / 1e6; };
   return { notes: notes.map(n => ({ ...n, t: sec(n.tick) })), bpm: 60e6 / tempos[tempos.length - 1].us };
 }
+
+// ---------- Raster ----------
+// BPM: Feinsuche um die Vorgabe, Phase: Kreis-Mittel aller Kick+Snare-Onsets (gewichtet), die 1: Beat-Offset
+// (0..3) mit maximal «Kick auf der 1 + Snare auf 2/4»; Halftime-Parts (Snare auf 3) werden pro Takt erkannt.
+export function fitGrid(kicks, snares, bpm0) {
+  const all = kicks.concat(snares).map(o => o.t);
+  let best = { s: -1 };
+  for (let b = bpm0 - 2; b <= bpm0 + 2; b += 0.005) {
+    const P = 60 / b; let c = 0, s = 0;
+    for (const t of all) { const a = 2 * Math.PI * t / P; c += Math.cos(a); s += Math.sin(a); }
+    const r = Math.hypot(c, s);
+    if (r > best.s) best = { s: r, bpm: b, ph: Math.atan2(s, c) };
+  }
+  const beat = 60 / best.bpm; let t0 = best.ph / (2 * Math.PI) * beat; if (t0 < 0) t0 += beat;
+  // Phase feinjustieren: Median der Abweichungen
+  const dev = all.map(t => { const p = (t - t0) / beat; return (p - Math.round(p)) * beat; }).sort((a, b) => a - b);
+  t0 += dev[dev.length >> 1];
+  const scoreOff = o => {
+    let sc = 0;
+    for (const k of kicks) { const p = Math.round((k.t - t0) / beat); if (((p - o) % 4 + 4) % 4 === 0) sc += 1; }
+    for (const s of snares) { const p = Math.round((s.t - t0) / beat); const r = ((p - o) % 4 + 4) % 4; if (r === 1 || r === 3) sc += 1; else if (r === 2) sc += 0.5; }
+    return sc;
+  };
+  let bo = 0, bs = -1; for (let o = 0; o < 4; o++) { const s = scoreOff(o); if (s > bs) { bs = s; bo = o; } }
+  const down = t0 + bo * beat;
+  return { bpm: best.bpm, beat, down: down - Math.ceil(down / (4 * beat)) * 4 * beat + 4 * beat * 0, coherence: best.s / all.length };
+}
+
+
+// WAV schreiben (16 bit stereo) – nur für Test-Mixe, nie committen
+export function writeWav(file, L, R, sr) {
+  const n = L.length, b = Buffer.alloc(44 + n * 4);
+  b.write('RIFF', 0); b.writeUInt32LE(36 + n * 4, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(2, 22);
+  b.writeUInt32LE(sr, 24); b.writeUInt32LE(sr * 4, 28); b.writeUInt16LE(4, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 4, 40);
+  for (let i = 0; i < n; i++) { b.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(L[i] * 32767))), 44 + i * 4); b.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(R[i] * 32767))), 46 + i * 4); }
+  fs.writeFileSync(file, b);
+}

@@ -1,5 +1,26 @@
 # Analyse mit eigenen Tracks prüfen
 
+## 0. Am besten: Drum-Stems (seit Phase 2.6)
+
+Stems ab **1.1.1**, gleiche Länge, WAV: Kick, Snare, Hats (optional Hats+Breaks als «perc») + Master.
+
+```bash
+node tools/stems-truth.mjs --master master.wav --kick kick.wav --snare snare.wav --hats hats.wav [--perc hats_breaks.wav] --out truth.json [--mid truth.mid]
+node tools/analysis-harness.mjs --file prototypes/phase2.html --wav master.wav --truth truth.json
+```
+
+Ausgabe: Lock, «die 1 stabil ab», pro Drum-Takt eingerastet / Phase / die 1, Kick/Snare/Hats (P/R/F1/Latenz) und eine Takt-Zeitleiste:
+`#` Raster + 1 korrekt · `1/2/3` Phase ok, die 1 um n Beats versetzt · `h` ½ Beat versetzt · `x` Phase falsch · `.` nicht eingerastet.
+
+DJ-Mix (Tracks ohne Stems bekommen eine Pseudo-Referenz aus der Einzel-Analyse):
+
+```bash
+node tools/grid-truth.mjs b.wav --out b.json
+node tools/analysis-harness.mjs --file prototypes/phase2.html --xfade 32 --wav a.wav --truth a.json --wav b.wav --truth b.json [--mixout mix.wav]
+```
+
+Stems, Referenz-JSON und Mix-WAVs nicht ins Repo committen.
+
 Der Harness vergleicht die Erkennung mit der Drum-Spur aus dem Ableton-Projekt (Ground Truth).
 
 ## 1. Export aus Ableton

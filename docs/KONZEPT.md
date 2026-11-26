@@ -102,6 +102,35 @@ Problem (Thomas): Hats werden als Snare erkannt; in DnB liegen Snares auf 2/4 (H
 - **Bass-Stab:** Low-End-Transient ohne Click und leise → Event `bass` statt `kick`.
 - **Hats** (seit 2.1) ebenfalls im Pattern-Memory und vorhergesagt (Schwelle 0.85, eigene Sperre nach Fehltreffer). Hat-Latenz Ø 26 ms statt 35 ms.
 
+### 2.8b Takt-Grammatik: die 1 ohne eigene Labels (seit Phase 2.6)
+Befund an «Dreams To Dust» mit Stems: Tempo und Phase sassen (94 % der Drum-Takte ±25 ms), aber die 1 lag fast im ganzen Track **2 Beats daneben** (12 % korrekt). Ursache: Kreislauf. Die Kick-/Snare-Profile lernten «Kick = was auf der vermeintlichen 1 liegt»; war die 1 einmal falsch, lernten sie Falsches, und die falschen Labels bestätigten die falsche 1. Der DtD-Kick hat kaum Anstieg im Kick-Band (Sub/Reese liegt schon drauf), seine Energie sitzt bei 180–250 Hz → wurde als Snare klassifiziert.
+- **Grammatik (`CONFIG.gram`)**: alle lauten Drum-Onsets der letzten 8 Takte, nur auf ganzen Beats, nach Beat im Takt (4 Slots) gesammelt: Belegung (Anteil der Takte), mittlere Klangform. Hypothese «die 1 auf Beat d»: Snare = Beats d+1 und d+3 **klingen gleich** (Abstand im Amplituden-Raum) und sind fast jeden Takt belegt; Kick = Beat d, **dunkler** als die Snare (Tilt: Körper + 180–250 Hz gegen 2–8 kHz) und anders klingend. Halftime-Hypothese analog (nur Beat d+2), mit Malus. Sicher, wenn Score, Abstand zur besten Hypothese mit anderem d, Kick- und Snare-Belegung reichen; Wechsel nach 2 Takten Bestätigung.
+- Die Grammatik entscheidet nur **wo die 1 liegt**; Halftime ja/nein bleibt beim (schnellen) Pattern-Memory. Das alte label-basierte Downbeat-Verfahren läuft nur noch als Rückfall und darf der Grammatik nicht widersprechen (`veto`).
+- Die Grammatik setzt die Kick-/Snare-Profile (leer: direkt, sonst mitziehen mit `tplRate`) → Klassifikation hängt nicht mehr an ihrer eigenen Vergangenheit; neuer Track im Mix = neue Profile nach wenigen Takten.
+- Kick braucht zusätzlich einen Transienten über 2 kHz (`kickMinHf`); reine Low-/Low-Mid-Anstiege sind Bass-/808-Noten (Event `bass`).
+- Overlay: Zeile «DIE 1» (sicher/unsicher, Abstand, Belegung Kick/Snare).
+
+Ergebnisse (DtD gegen Stems; Mix = Übereinstimmung mit dem Einzel-Track):
+
+| | vorher (P2.5) | jetzt (P2.6) |
+|---|---|---|
+| DtD: die 1 korrekt (Drum-Takte) | 12 % | 92–94 % (Rest = Zeit bis Lock) |
+| DtD: Kick F1 / Recall | 16 % / 17 % | 63 % / 82 % |
+| DtD: Snare 2/4 F1 | 73 % | 78 % (Recall 91 %) |
+| DJ-Mix 4 Tracks, die 1 korrekt | 22 % | 89–91 % |
+| Grammatik-Selbsttest «Kick auf der 1» DtD/ST/Cerberus/Shrike | 10/57/62/74 % | 71/76/77/73 % |
+| Grammatik-Selbsttest «Snare auf 2/4» | 75/77/76/66 % | 83/80/80/80 % |
+
+Offen: Kick-Precision DtD 51 % – Fehltreffer fast nur in drumlosen Teilen (Intro-Breaks, Breakdown). Lock kommt bei DtD erst ~6 s nach den ersten Drums (gefilterte Intro-Drums; kurzes ACF-Fenster vor dem Lock `tempo.fastLock` getestet: kaum schneller, Downbeat schlechter → aus). Shrike: Grammatik zeitweise mehrdeutig (Breaks), ohne Stems nicht prüfbar.
+
+### 2.8c DJ-Mix (seit Phase 2.6)
+- Test: `analysis-harness --wav a --truth a.json --wav b --truth b.json … --xfade 32` baut einen Mix wie am Pult (jeder Track per Resampling aufs Tempo des ersten, seine 1 auf eine 1 des laufenden Tracks, Equal-Power-Überblendung über n Takte) und wertet jeden Track im Bereich aus, in dem er lauter ist. Für Tracks ohne Stems erzeugt `tools/grid-truth.mjs` eine Pseudo-Referenz aus der Einzel-Analyse → gemessen wird dann «verliert der Mix gegenüber dem Einzel-Track».
+- Was den Mix trägt: Grammatik-Fenster 8 Takte (6 und 10–12 getestet: deutlich schlechter), Profile ziehen mit, Tempo-Sprung-Logik (kurzes ACF-Fenster) wie bisher. Übergänge kosten 2–6 Takte, bis die 1 des neuen Tracks sitzt.
+- Offen: Mixe mit leicht verstimmtem Beatmatching (zwei Raster gleichzeitig), Tempo-Rampen. unklar: wie Thomas' Live-Mixe aussehen (Länge der Überblendungen, Drums auf Drums?).
+
+### 2.8d Vocals (vorbereitet, aus)
+`CONFIG.vocal`: harmonischer Anteil 300–3400 Hz in der Mitte (HPSS), Seitensignal im selben Band, Bewegungsmass des harmonischen Spektrums → Quelle `vocal`, Events `vocalStart/vocalEnd`. An den 4 Tracks trennen die Merkmale **nicht** zuverlässig (mittige Drums/Bässe wirken wie Stimme, Bewegungsmass flach) → standardmässig aus. Nächster Schritt: Vocal-Stem (DtD) als Referenz, dann Merkmale wählen (Tonhöhen-Salienz 100–800 Hz mit Vibrato/Glides für Gesang, Silbenrate 3–8 Hz für MCs).
+
 ### 2.8 Feature-Bus (einzige Schnittstelle zwischen Analyse und Rendering)
 
 ```text
@@ -111,6 +140,7 @@ clock:       bpm, beatPhase (0–1), barPhase (0–1), phrasePhase (0–1), beat
 ```
 
 ### 2.9 Ground Truth & Evaluation
+- **Seit Phase 2.6: Drum-Stems als Referenz.** `tools/stems-truth.mjs` findet Onsets pro Stem (Kick mit 20-ms-Energiefenster, sonst «Onsets» im Wellenzug langer Kicks), richtet die Stems per Kreuzkorrelation auf den Master aus, schätzt BPM/Phase/die 1 und schreibt JSON (+ MIDI). `analysis-harness --wav master.wav --truth truth.json` misst pro Drum-Takt: eingerastet, Phase ±25 ms, um ½ Beat versetzt, die 1 korrekt, dazu Kick/Snare/Hats und eine Takt-Zeitleiste (# / 1 2 3 / h / x / .).
 - Aus eigenen Ableton-Projekten Drum-MIDI + Bounce exportieren → objektive Messung von Precision/Recall pro Event-Typ und Phasenfehler.
 - Testset: eigene Tracks, DJ-Mixe (inkl. Halftime-Wechsel, Amen-Edits, Liquid vs. Neuro).
 - Optional später: kleiner ML-Klassifikator, trainiert auf eigenen Stems (Labels automatisch aus Stems ableitbar).
@@ -220,6 +250,7 @@ Basiswerte aus den Randomizer-Bereichen des Schemas (35 % bleiben Default), mind
 ## 8. Status-Log
 
 - 25.11.2026 – Konzept erstellt.
+- 26.11.2026 – **Phase 2.6** (Analyse, mit DtD-Drum-Stems von Thomas): Takt-Grammatik für die 1 (2.8b), Profile aus der Grammatik, Kick braucht HF-Transienten, DJ-Mix-Test + Pseudo-Referenz (2.8c), Stem-Referenz-Tool (2.9), Vocals vorbereitet/aus (2.8d), Overlay-Zeile «DIE 1». DtD: die 1 12 % → 92–94 %, Kick F1 16 → 63 %; 4-Track-Mix 22 % → 89–91 %; synthetische Suite gleich oder besser (Neuro Kick 81 → 84 %). Offen: Kick-Fehltreffer in drumlosen Teilen, Lock-Zeit bei gefilterten Intro-Drums, Vocals.
 - 25.11.2026 – **Phase 2.5**: Editor (UI aus dem Schema, Tabs Drop/Breakdown/Build mit Zustands-Vorschau, Routen, Stempel, Akzent, Paletten live), Preset-Speicher (localStorage, Favoriten, JSON-Export/-Import, Director-Bank), Randomizer v2 mit Bildmessung (Engine-Probe 64×36) + Belichtungskorrektur/Neu-Würfeln, Mutieren. Tasten E/M/S. Getestet mit SwiftShader: Speichern/Laden/Reload, Vorschau, Routen, Paletten, Probe-Werte plausibel (Luma 0.03–0.10 nach Korrektur, 1–3 Versuche). unklar: Probe-Latenz auf echter GPU (erwartet wenige Frames; in SwiftShader Sekunden). Analyse-Regression unverändert.
 - 25.11.2026 – **Phase 2.2**: Klassifikation v2 (3 Klassen, Track-Fingerabdrücke, DnB-Grammatik, gleichzeitige Hats, Pattern nach Lautstärke), Roller-Szenario, Grammatik-Selbsttest im Batch (Snare auf 2/4, Kick auf der 1, Ghosts/Hats pro Takt), globaler Akzent-Layer + Akzent-Regler. Zahlen siehe 2.6a/4.2b. Offen: Backbeat-Abdeckung echter Tracks > 90 % (Downbeat-Stabilität), Kick auf der 1 bei «Dreams To Dust» (10 %).
 - 25.11.2026 – **Phase 2.1** nach Feedback Thomas («zu mittig, zu klassisch, grimey/dark/analog-futuristisch, Breakdowns ruhig, Intensity-Regler»).
