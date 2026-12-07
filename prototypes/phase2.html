@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>QZB Visual Engine P2.8</title>
+<title>QZB Visual Engine P2.9</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&family=JetBrains+Mono&display=swap">
 <style>
@@ -81,14 +81,14 @@ button.primary{border-color:var(--acc)}
 <div id="start">
   <div class="box">
     <h1>QZB Visual Engine</h1>
-    <p>Phase 2.8 · 20 Bildsysteme, Wellenform, 43 Presets</p>
+    <p>Phase 2.9 · Vorhersage v2 (DnB-Muster), Snare-Flash</p>
     <div class="btns">
       <button id="bLive" class="primary">Live-Input (Interface / Mikrofon)</button>
       <button id="bFile">Audio-Datei laden</button>
       <div class="row"><select id="scn" aria-label="Szenario"></select><button id="bTest">Testsignal starten</button></div>
     </div>
     <div id="msg"></div>
-    <small>← → Preset · 1–9 Preset direkt · A Director · X Zufall · M Mutieren · S Favorit · E Editor · − / + Intensity · H Hilfe · D Overlay · T Tap · R Downbeat · [ ] Phase · F Vollbild · C Mitte · Esc Quelle</small>
+    <small>← → Preset · 1–9 Preset direkt · A Director · X Zufall · M Mutieren · S Favorit · E Editor · − / + Intensity · H Hilfe · D Overlay · T Tap · R Downbeat · [ ] Phase · F Vollbild · C Mitte · B Snare-Flash · Esc Quelle</small>
   </div>
 </div>
 
@@ -102,6 +102,7 @@ button.primary{border-color:var(--acc)}
   <button id="hFav" title="Als Favorit speichern (S)">★</button>
   <button id="hEd" title="Editor (E)">Editor</button>
   <button id="hCtr" title="Bildfokus auf die Mitte (C)">Mitte</button>
+  <button id="hSnf" title="Heller Flash auf jede Snare (B)">Snare-Flash</button>
   <label class="int">Intensity <input id="int" type="range" min="0.25" max="4" step="0.05" value="1"> <span id="intV">1.00</span></label>
   <label class="int">Akzent <input id="acc" type="range" min="0" max="2" step="0.05" value="1"> <span id="accV">1.00</span></label>
   <button id="hHelp">?</button>
@@ -118,12 +119,12 @@ button.primary{border-color:var(--acc)}
   <button id="helpClose" aria-label="Schliessen">×</button>
   <h2>Was das Overlay zeigt</h2>
   <p><b>Panel links</b> – TEMPO: erkannte BPM, «eingerastet» = Raster steht. RASTER: Takt, Position in der 32-Takt-Phrase, mittlerer Abstand der Treffer zum Raster; «NEU» (rot) = der Raster-Wächter hat gerade neu eingerastet (Schnitt, Tempo- oder Phasensprung). DIE 1: Takt-Grammatik der letzten 8 Takte – «sicher», wenn zwei gleich klingende Snares im Abstand von 2 Beats und ein dunklerer Kick davor in den meisten Takten liegen; K / S = Anteil der Takte mit Kick auf der 1 / Snare auf 2+4. ZUSTAND: DROP / BREAKDOWN / BUILD. BASS: erkannte Bass-Note und LFO-Raster (1/8, 1/16 …).</p>
-  <p><b>PATTERN</b> – gelernte Trefferwahrscheinlichkeit pro 16tel ab der 1, je Reihe KICK / SNARE / HATS. <b>Gefülltes Kästchen</b> = sicher, wird vorab gesendet (Latenz ≈ 0). <b>Rahmen</b> = wahrscheinlich. <b>Punkt</b> = selten. Roter Rahmen = Vorhersage gerade gesendet. Zahlen rechts: gesendet / vom echten Treffer bestätigt / verfehlt.</p>
+  <p><b>PATTERN</b> – wie oft in den letzten 8 Drop-Takten an jedem 16tel ab der 1 ein Kick bzw. eine Snare lag. <b>Gefülltes Kästchen</b> = wird vorab gesendet (Latenz ≈ 0): Kick auf der 1 ab 6 von 8 Takten, Two-Step-Kick (3+) ab 6–7 von 8, seltene Plätze nur bei 8 von 8, auf 2 und 4 (Halftime: 3) nie ein Kick; Snare auf 2/4 ab 5 von 8. Vorhergesagt wird nur, wenn «DIE 1» sicher ist. <b>Rahmen</b> = häufig. <b>Punkt</b> = selten. Roter Rahmen = Vorhersage gerade gesendet. Zahlen rechts: gesendet / bestätigt / verfehlt. Ein Fehltreffer sperrt diesen Platz für 2 Takte. Hats werden nur erkannt, nicht vorhergesagt.</p>
   <p><b>VISUAL</b> – aktives Preset (→ = Überblendung), Director, Intensity, Mini-Meter der wichtigsten Modulationsquellen: Kick, Snare, Backbeat-Puls, Bass-LFO, Bass-Tonhöhe, Zustand Drop, Build-Fortschritt.</p>
   <p><b>Panel rechts</b> – Pegel pro Analyseband relativ zum laufenden Maximum. Bass-Bewegung = harmonische Energie 400–1600 Hz (Drums herausgerechnet), Bass-LFO = daraus abgeleitete Modulation im Raster.</p>
   <p><b>Zeitleiste</b> – letzte 2 Takte. Volle Striche = erkannt, hohle = vorhergesagt. BASS: graue Striche = Bass-Stabs, rote Marken mit Note = Notenwechsel. MIDS: harmonische Einsätze (Stabs, Chords, Vocals).</p>
   <h2>Tasten</h2>
-  <p>← → / 1–9 Preset · A Director · X Zufalls-Preset (geprüft) · M Mutieren · S Favorit speichern · E Editor · − / + Intensity · D Overlay · H Hilfe · T Tap · R Downbeat · [ ] Phase · F Vollbild · C Bildfokus Mitte an/aus · Esc Quelle</p>
+  <p>← → / 1–9 Preset · A Director · X Zufalls-Preset (geprüft) · M Mutieren · S Favorit speichern · E Editor · − / + Intensity · D Overlay · H Hilfe · T Tap · R Downbeat · [ ] Phase · F Vollbild · C Bildfokus Mitte an/aus · B Snare-Flash an/aus · Esc Quelle</p>
   <h2>Editor, Speicher, Zufall</h2>
   <p><b>Editor (E)</b> – alle Parameter des aktiven Presets nach Gruppen. Tabs <b>Drop / Breakdown / Build</b>: im Breakdown- und Build-Tab überschreiben nur geänderte Regler (rot, ●) den Drop-Wert. «Zustand vorschauen» erzwingt den Look des Tabs, auch wenn der Track gerade im Drop ist. Doppelklick auf einen Reglernamen setzt ihn zurück. Dazu Modulationen (Quelle → Ziel, Betrag, Kurve, nur in Zustand, Abklingzeit), Stempel pro Event, Paletten-Farben (global) und Akzent pro Preset.</p>
   <p><b>Speicher</b> – eigene Presets liegen im Browser-Speicher dieses Browsers (localStorage). Eingebaute Presets werden beim Speichern als eigene Kopie abgelegt. Sichern/Übertragen über «JSON kopieren» und «JSON importieren». «Director nutzt» wählt die Bank: alle, nur eigene oder nur Favoriten.</p>
@@ -195,7 +196,13 @@ const CONFIG = {
   // Snare = zwei Beats im Abstand 2, fast jeder Takt belegt, GLEICHER Klang (Form-Abstand < dist, Amplitudenverhältnis); Kick = Beat davor/danach,
   // klingt anders als die Snare und hat Low-End. Halftime: nur ein Snare-Beat pro Takt. Liefert down/halftime + Profile für die Klassifikation.
   gram: { enabled: true, bars: 8, minBars: 4, minRel: -16, dist: 0.25, wKick: 0.8, tilt: 0.6, htBias: 0.3, minKickOcc: 0.5, minSnareOcc: 0.6, minScore: 0.5, margin: 0.12, veto: 0.05, confirmBars: 2, tplRate: 0.25, jumpMinBars: 2, jumpConfirmBars: 1, seed: true, override: true },           // Pattern-Memory: EMA pro Takt, Downbeat/Halftime-Wechsel nach n Takten
-  predict: { enabled: true, minProb: 0.8, minBars: 4, minConf: 0.6, leadMs: 16, matchMs: 35, skipPhraseEnd: true, maxPhaseErrMs: 6, hats: true, minProbHat: 0.85 },
+  // Vorhersage v2 (P2.9): nur Kick und Snare. Zählt pro 16tel, in wie vielen der letzten `window` Takte dort ein Treffer lag,
+  // und verlangt je nach DnB-Üblichkeit des Platzes (Prior) mehr oder weniger Wiederholung: Kick auf der 1 → 6 von 8 Takten,
+  // Two-Step-Kick (3+) → 6–7 von 8, seltene Plätze → 8 von 8, Snare-Plätze (2/4 bzw. 3) → nie Kick. Ghost-Snares nur, wenn 8 von 8.
+  predict: { enabled: true, window: 8, minBars: 4, minConf: 0.6, leadMs: 16, matchMs: 35, skipPhraseEnd: true, maxPhaseErrMs: 6,
+    needGram: true, kickSlope: 0.3, snareBack: 0.6, ghostMin: 1.0, missHoldBars: 2,
+    // Kick-Prior je 16tel ab der 1 (normal). 0 = nie (Snare-Platz). Halftime: Platz 8 = Snare → 0, Plätze 4/12 → 0.3
+    kickPrior: [1.0, 0.2, 0.4, 0.3, 0, 0.2, 0.5, 0.4, 0.5, 0.4, 0.85, 0.6, 0, 0.2, 0.5, 0.3] },
   fill: { minCount: 6, ratio: 2, extra: 1 },           // Fill = Drum-Treffer in 2 Beats ≥ max(minCount, ratio·Ø_halbtakt + extra)
   structure: {
     breakdownSubRatio: 0.2,   // Sub < x · Referenz → Breakdown-Kandidat
@@ -454,7 +461,8 @@ class Analyzer {
     // Pattern-Memory, Downbeat, Vorhersage, Fills
     this.pat = { K: new Float32Array(16), S: new Float32Array(16), H: new Float32Array(16), bars: 0 };
     this.barEvents = []; this.lastAbsBar = null; this.barCounts = []; this.barDrums = 0; this.fillThisBar = false; this.fillCooldown = -1;
-    this.predicted = []; this.predStats = { sent: 0, hit: 0, miss: 0, kick: { sent: 0, hit: 0, miss: 0 }, snare: { sent: 0, hit: 0, miss: 0 }, hat: { sent: 0, hit: 0, miss: 0 } }; this.hatHoldUntil = -1; this.lastPredSlot = null; this.predictHoldUntil = -1; this.phaseErr = 0;
+    this.predicted = []; this.predStats = { sent: 0, hit: 0, miss: 0, kick: { sent: 0, hit: 0, miss: 0 }, snare: { sent: 0, hit: 0, miss: 0 } }; this.lastPredSlot = null; this.predictHoldUntil = -1; this.phaseErr = 0;
+    this.patWin = []; this.slotHold = new Float64Array(16).fill(-1);   // Vorhersage v2: Trefferfenster (Takte) und Sperre pro 16tel nach Fehltreffer
     this.gramBuf = []; this.gramRes = null; this.gramCand = null; this.gramCandN = 0; this.htCandN = 0;
     this.down = 0; this.halftime = false; this.downCand = -1; this.downCandHT = false; this.downCandN = 0; this.downHoldUntil = -1;
     this.lastBar = null;
@@ -707,7 +715,7 @@ class Analyzer {
     const ev = type === 'snare' && this.locked && !main ? 'breakSnare' : type;
     // Wurde dieser Treffer schon vorhergesagt? Dann nicht doppelt senden.
     const pm = this.cfg.predict.matchMs / 1000;
-    const pr = this.predicted.find(x => !x.matched && x.fam !== 'hat' && Math.abs(x.t - p.t) < pm && (x.type === 'kick') === (type === 'kick'));
+    const pr = this.predicted.find(x => !x.matched && Math.abs(x.t - p.t) < pm && (x.type === 'kick') === (type === 'kick'));
     if (pr) { pr.matched = true; this.predStats.hit++; this.predStats[pr.fam].hit++; }
     else this._emit(ev, p.t, p.s, { f, x, z });
     this.recent.push({ t: p.t, type: ev }); this.barDrums++;
@@ -749,40 +757,53 @@ class Analyzer {
     return d / 4;
   }
 
-  // ---- Grid-Vorhersage: Treffer mit hoher Pattern-Wahrscheinlichkeit vorab senden (Latenz ≈ 0) ----
+  // ---- Grid-Vorhersage v2: nur Kick und Snare, Häufigkeit im Fenster × DnB-Prior (Latenz ≈ 0) ----
+  // Gibt pro 16tel ab der 1 zurück: Anteil der Fenster-Takte mit Kick / Snare an dieser Stelle.
+  _slotFreq(sl) {
+    const W = this.patWin; if (!W.length) return { k: 0, s: 0, n: 0 };
+    let k = 0, sn = 0; for (const b of W) { k += b.K[sl]; sn += b.S[sl]; }
+    return { k: k / W.length, s: sn / W.length, n: W.length };
+  }
   _predict(t) {
-    const P = this.cfg.predict, nextBar = () => this.timeOfBeat(Math.ceil((this.beatPos(t) - this.down) / 4) * 4 + this.down);
+    const P = this.cfg.predict, barDur = 4 * this.P;
     this.predicted = this.predicted.filter(x => {
       if (t - x.t < P.matchMs / 1000 + this.dt) return true;
-      if (!x.matched) {   // Fehltreffer: diese Familie bis zum nächsten Takt nicht mehr vorhersagen
+      if (!x.matched) {   // Fehltreffer: diesen Platz für missHoldBars Takte sperren, die Familie bis zum nächsten Takt
         this.predStats.miss++; this.predStats[x.fam].miss++;
-        if (x.fam === 'hat') this.hatHoldUntil = Math.max(this.hatHoldUntil, nextBar());
-        else this.predictHoldUntil = Math.max(this.predictHoldUntil, nextBar());
+        this.slotHold[x.sl] = Math.max(this.slotHold[x.sl], x.t + P.missHoldBars * barDur);
+        this.predictHoldUntil = Math.max(this.predictHoldUntil, this.timeOfBeat(Math.ceil((this.beatPos(t) - this.down) / 4) * 4 + this.down));
       }
       return false;
     });
-    if (!P.enabled || !this.locked || this.conf < P.minConf || this.pat.bars < P.minBars || this.state !== 'DROP') return;
+    if (!P.enabled || !this.locked || this.conf < P.minConf || this.patWin.length < P.minBars || this.state !== 'DROP') return;
     if (this.phaseErr * 1000 > P.maxPhaseErrMs) return;                // Raster gerade unsicher (z. B. Tempowechsel)
+    if (P.needGram && !(this.gramRes && this.gramRes.ok && this.gramRes.d === this.down)) return;   // die 1 nicht gesichert → nichts vorhersagen
     const rel = Math.floor(this.barPos(t)) - this.anchorBar;
     if (P.skipPhraseEnd && ((rel % 4) + 4) % 4 === 3) return;          // letzter Takt vor 4er-Grenze: Fills/Edits wahrscheinlich
     const lead = P.leadMs / 1000, n = Math.ceil(this.beatPos(t + 0.001) * 4);
     const ts = this.timeOfBeat(n / 4);
     if (ts - t > lead || n === this.lastPredSlot) return;
     this.lastPredSlot = n;
+    if (t < this.predictHoldUntil) return;
     const sl = ((n % 16) + 16) % 16, relSl = (((n - 4 * this.down) % 16) + 16) % 16;
-    const back = this.halftime ? relSl === 8 : (relSl === 4 || relSl === 12);
-    const send = (type, fam) => { this.predicted.push({ t: ts, type, fam, matched: false }); this.predStats.sent++; this.predStats[fam].sent++; this._emit(type, ts, 1, { predicted: true }); };
-    if (t >= this.predictHoldUntil) {
-      if (this.pat.K[sl] >= P.minProb && this.pat.K[sl] > this.pat.S[sl]) send('kick', 'kick');
-      else if (this.pat.S[sl] >= P.minProb) send(back ? 'snare' : 'breakSnare', 'snare');
-    }
-    if (P.hats && t >= this.hatHoldUntil && this.pat.H[sl] >= P.minProbHat) send('hat', 'hat');
+    if (t < this.slotHold[sl]) return;
+    const c = this._predChoice(sl, relSl);
+    if (c) { this.predicted.push({ t: ts, type: c, fam: c === 'kick' ? 'kick' : 'snare', sl, matched: false }); this.predStats.sent++; this.predStats[c === 'kick' ? 'kick' : 'snare'].sent++; this._emit(c, ts, 1, { predicted: true }); }
   }
-  _emitHat(th, s) {   // echter Hat: bestätigt ggf. eine Vorhersage statt doppelt zu senden
-    const pm = this.cfg.predict.matchMs / 1000;
-    const pr = this.predicted.find(x => !x.matched && x.fam === 'hat' && Math.abs(x.t - th) < pm);
-    if (pr) { pr.matched = true; this.predStats.hit++; this.predStats.hat.hit++; }
-    else this._emit('hat', th, s);
+  // Was würde an diesem 16tel vorhergesagt? 'kick' | 'snare' | 'breakSnare' | null (auch fürs Overlay)
+  _predChoice(sl, relSl) {
+    const P = this.cfg.predict, f = this._slotFreq(sl);
+    const back = this.halftime ? relSl === 8 : (relSl === 4 || relSl === 12);
+    if (back) return f.s >= P.snareBack && f.s > f.k ? 'snare' : null;                     // Snare-Platz: nie Kick
+    let prior = P.kickPrior[relSl];
+    if (this.halftime && (relSl === 4 || relSl === 12)) prior = 0.3;
+    const needK = prior > 0 ? 1 - P.kickSlope * prior : 9;
+    if (f.k >= needK - 1e-6 && f.k > f.s) return 'kick';
+    if (f.s >= P.ghostMin - 1e-6 && f.n >= P.window && f.s > f.k) return 'breakSnare';   // feste Ghost-Snare
+    return null;
+  }
+  _emitHat(th, s) {   // Hats werden nicht vorhergesagt (P2.9: zu ungenau) – nur erkannt
+    this._emit('hat', th, s);
     this.recent.push({ t: th, type: 'hat' });
     if (this.locked) this.barEvents.push({ pos: this.beatPos(th), type: 'hat' });
   }
@@ -802,6 +823,9 @@ class Analyzer {
     const a = this.cfg.pattern.alpha;
     for (let i = 0; i < 16; i++) { this.pat.K[i] += a * (K[i] - this.pat.K[i]); this.pat.S[i] += a * (S[i] - this.pat.S[i]); this.pat.H[i] += a * (Hh[i] - this.pat.H[i]); }
     this.pat.bars++;
+    // Fenster für die Vorhersage: nur Drop-Takte, Snare-Gewicht ≥ 0.5 zählt als Snare
+    if (this.state === 'DROP') { const Sb = S.map(v => v >= 0.5 ? 1 : 0); this.patWin.push({ K, S: Sb }); if (this.patWin.length > this.cfg.predict.window) this.patWin.shift(); }
+    else this.patWin = [];
     // Fill-Statistik: Drum-Treffer pro Takt (ohne Fill-Takte)
     if (this.state !== 'DROP') this.barCounts = [];
     else if (!this.fillThisBar) { this.barCounts.push(cnt); if (this.barCounts.length > 8) this.barCounts.shift(); }
@@ -836,7 +860,7 @@ class Analyzer {
   _gridJump(t, why) {
     if (!this.locked) return;
     this.gramBuf = this.gramBuf.filter(o => o.t > t - 0.05); this.gramJumpT = t; this.gramCand = null; this.gramCandN = 0;
-    this.pat.K.fill(0); this.pat.S.fill(0); this.pat.H.fill(0); this.pat.bars = 0; this.downCandN = 0;
+    this.pat.K.fill(0); this.pat.S.fill(0); this.pat.H.fill(0); this.pat.bars = 0; this.downCandN = 0; this.patWin = []; this.slotHold.fill(-1);
     this.gridJumps = (this.gridJumps || 0) + 1;
     this._emit('gridReset', t, 1, { why });
   }
@@ -3165,7 +3189,7 @@ class Overlay {
     // ---------- Panel links: Status, Pattern, Visual ----------
     const L = 8, T = 8, PW = Math.min(470, w - 16); panel(L, T, PW, 368);
     let y = T + 8; const x = L + 10;
-    txt(x, y, 'QZB VISUAL ENGINE · P2.8', DIM, 11); y += 20;
+    txt(x, y, 'QZB VISUAL ENGINE · P2.9', DIM, 11); y += 20;
     row(x, y, 'QUELLE', `${s.src} · ${s.engine} · ${Math.round(s.fps)} fps`); y += 16;
     row(x, y, 'TEMPO', `${ck.bpm.toFixed(2)} BPM · ${ck.locked ? 'eingerastet' : 'sucht …'}${ck.halftime ? ' · HALFTIME' : ''}`, ck.locked ? INK : ACC); y += 16;
     { const fresh = an.gramJumpT !== undefined && now - an.gramJumpT < 4; row(x, y, 'RASTER', `Takt ${ck.barIndex} · Phrase ${ck.phraseBar + 1}/${an.cfg.structure.phraseBars} · Fehler ${(an.phaseErr * 1000).toFixed(1)} ms${fresh ? ' · NEU' : ''}`, fresh ? ACC : undefined); y += 16; }
@@ -3182,16 +3206,17 @@ class Overlay {
 
     // Pattern: 16 Steps ab der 1, drei Zustände
     txt(x, y, 'PATTERN · 16tel ab der 1', DIM, 11); txt(x + 254, y, 'ges/ok/verf', DIM, 10); y += 16;
-    const cw = 13, gx = x + 50, th = an.cfg.predict.minProb, thH = an.cfg.predict.minProbHat;
+    const cw = 13, gx = x + 50;
     for (let i = 0; i < 16; i += 4) txt(gx + i * cw + Math.floor(i / 4) * 3 + 2, y, String(i / 4 + 1), DIM, 10);
     y += 13;
     const cur = Math.floor(((ck.beatPos - an.down) * 4 % 16 + 16) % 16);
-    const rows = [['KICK', an.pat.K, ACC, 'kick', th], ['SNARE', an.pat.S, INK, 'snare', th], ['HATS', an.pat.H, 'rgba(233,233,230,.75)', 'hat', thH]];
-    for (const [name, arr, col, fam, thr] of rows) {
+    const rows = [['KICK', 'k', ACC, 'kick'], ['SNARE', 's', INK, 'snare']];
+    for (const [name, key, col, fam] of rows) {
       txt(x, y + 1, name, DIM, 11);
       for (let i = 0; i < 16; i++) {
-        const sl = (i + 4 * an.down) % 16, p = arr[sl], cx = gx + i * cw + Math.floor(i / 4) * 3;
-        if (p >= thr) { g.fillStyle = col; g.fillRect(cx, y, cw - 3, 11); }                                   // sicher → wird vorhergesagt
+        const sl = (i + 4 * an.down) % 16, p = an._slotFreq(sl)[key], cx = gx + i * cw + Math.floor(i / 4) * 3;
+        const ch = an._predChoice(sl, i), sure = ch && (fam === 'kick' ? ch === 'kick' : ch !== 'kick');
+        if (sure) { g.fillStyle = col; g.fillRect(cx, y, cw - 3, 11); }                                         // wird vorhergesagt
         else if (p >= 0.35) { g.strokeStyle = col; g.lineWidth = 1; g.strokeRect(cx + 0.5, y + 0.5, cw - 4, 10); }   // wahrscheinlich
         else { g.fillStyle = FAINT; g.fillRect(cx + 4, y + 4, 2, 2); }                                         // selten
         const fl = this.flash[fam][i]; if (fl !== undefined && now - fl < 0.12 && now >= fl) { g.strokeStyle = ACC; g.lineWidth = 2; g.strokeRect(cx - 1, y - 1, cw - 1, 13); }
@@ -3200,7 +3225,7 @@ class Overlay {
       y += 15;
     }
     g.fillStyle = INK; g.fillRect(gx + cur * cw + Math.floor(cur / 4) * 3, y, cw - 3, 2); y += 8;
-    txt(x, y, '■ sicher = wird vorhergesagt   □ wahrscheinlich   · selten', DIM, 10); y += 13;
+    txt(x, y, '■ wird vorhergesagt   □ häufig (letzte 8 Takte)   · selten', DIM, 10); y += 13;
     txt(x, y, 'roter Rahmen = Vorhersage gesendet · Zahlen: gesendet/bestätigt/verfehlt', DIM, 10); y += 20;
 
     // Visual
@@ -3549,6 +3574,9 @@ let intensity = 1; try { intensity = +(localStorage.getItem('qzb.intensity') || 
 const setIntensity = v => { intensity = Math.max(0.25, Math.min(4, v)); $('int').value = intensity; $('intV').textContent = intensity.toFixed(2); try { localStorage.setItem('qzb.intensity', intensity); } catch (e) {} };
 const hist = new Float32Array(256); let histPos = 0, histMean = 0, rndCount = 0;
 // Audio-Verlauf für die Generatoren: 256 Spalten × 8 Zeilen (Bänder + Event-Hüllkurven/Bass-LFO), 30 Spalten/s
+// Snare-Flash: Stärke und Abklingzeit (live anpassbar)
+const SNARE_FLASH = { lift: 1.3, expo: 0.8, decay: 0.09 };
+let snFlashOn = (() => { try { return localStorage.getItem('qzb.snflash') === '1'; } catch (e) { return false; } })();
 let centerOn = (() => { try { return localStorage.getItem('qzb.center') === '1'; } catch (e) { return false; } })(), centerMix = centerOn ? 1 : 0;
 const histTex = new Uint8Array(256 * 8 * 4); let histHead = 0, histAcc = 0; const evCount = { kick: 0, snare: 0, hat: 0 };
 let renderer = null, gpuErr = '';
@@ -3696,6 +3724,11 @@ function loop(ts) {
   // Mitte-Schalter: Bildfokus weich auf die Bildmitte ziehen (alle Systeme folgen ly.x/ly.y)
   centerMix += ((centerOn ? 1 : 0) - centerMix) * Math.min(1, dt * 4);
   if (centerMix > 0.001) { params[PI['ly.x']] *= 1 - centerMix; params[PI['ly.y']] *= 1 - centerMix; }
+  // Snare-Flash-Schalter: jede Haupt-Snare (2/4 bzw. 3, auch vorhergesagt) hebt das ganze Bild in die hellen Farben der Preset-Palette
+  if (snFlashOn && src.last.snare !== undefined) {
+    const age = now - src.last.snare;
+    if (age >= 0 && age < 0.6) { const env = Math.exp(-age / SNARE_FLASH.decay); params[PI['co.flash']] += env * SNARE_FLASH.lift; params[PI['co.exposure']] *= 1 + env * SNARE_FLASH.expo; }
+  }
   // Bass-Ribbon: Verlauf der Bass-Bewegung (raster-synchroner LFO, sonst HPSS-Pegel), mittelwertfrei
   const bv = bus.continuous.bassLfoOk ? 0.5 * bus.continuous.bassLfo + 0.5 * bus.continuous.harm : bus.continuous.harm;
   histMean += 0.02 * (bv - histMean); hist.copyWithin(0, 1); hist[255] = (bv - histMean) * 2;
@@ -3759,6 +3792,8 @@ const help = () => $('help').classList.toggle('hidden');
 $('hHelp').onclick = help; $('helpClose').onclick = help;
 const toggleCenter = () => { centerOn = !centerOn; try { localStorage.setItem('qzb.center', centerOn ? '1' : '0'); } catch (e) {} $('hCtr').classList.toggle('primary', centerOn); toast(centerOn ? 'Bildfokus: Mitte' : 'Bildfokus: wie im Preset'); };
 $('hCtr').onclick = toggleCenter; $('hCtr').classList.toggle('primary', centerOn);
+const toggleSnFlash = () => { snFlashOn = !snFlashOn; try { localStorage.setItem('qzb.snflash', snFlashOn ? '1' : '0'); } catch (e) {} $('hSnf').classList.toggle('primary', snFlashOn); toast(snFlashOn ? 'Snare-Flash an' : 'Snare-Flash aus'); };
+$('hSnf').onclick = toggleSnFlash; $('hSnf').classList.toggle('primary', snFlashOn);
 $('hMut').onclick = mutate; $('hFav').onclick = favorite; $('hEd').onclick = toggleEditor;
 document.getElementById('ed').addEventListener('click', e => { if (e.target.dataset && e.target.dataset.act === 'close') { overlay.hideRight = false; $('hEd').classList.remove('primary'); } });
 document.getElementById('ed').addEventListener('dblclick', e => { const id = e.target.dataset && e.target.dataset.reset; if (id) editor.reset(id); });
@@ -3773,6 +3808,7 @@ addEventListener('keydown', e => {
   else if (k === 'r') downNow();
   else if (k === 'f') full();
   else if (k === 'c') toggleCenter();
+  else if (k === 'b') toggleSnFlash();
   else if (k === '[') analyzer && analyzer.nudge(-0.01 * 1000);
   else if (k === ']') analyzer && analyzer.nudge(0.01 * 1000);
   else if (k === 'escape' && editor.open) toggleEditor();

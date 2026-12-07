@@ -145,6 +145,14 @@ Offen: Shrike (Breaks) im Mix: die 1 meist um 2 Beats anders als im Einzellauf �
 ### 2.8d Vocals (vorbereitet, aus)
 `CONFIG.vocal`: harmonischer Anteil 300–3400 Hz in der Mitte (HPSS), Seitensignal im selben Band, Bewegungsmass des harmonischen Spektrums → Quelle `vocal`, Events `vocalStart/vocalEnd`. An den 4 Tracks trennen die Merkmale **nicht** zuverlässig (mittige Drums/Bässe wirken wie Stimme, Bewegungsmass flach) → standardmässig aus. Nächster Schritt: Vocal-Stem (DtD) als Referenz, dann Merkmale wählen (Tonhöhen-Salienz 100–800 Hz mit Vibrato/Glides für Gesang, Silbenrate 3–8 Hz für MCs).
 
+### 2.8f Vorhersage v2 (seit Phase 2.9)
+- Nur noch Kick und Snare; Hat-Vorhersage entfernt (40 % Treffer an DtD).
+- Pro 16tel ab der 1 zählt ein Fenster, in wie vielen der letzten 8 Drop-Takte dort ein Kick bzw. eine Snare lag. Gesendet wird ~16 ms vor dem Raster-Zeitpunkt, wenn die Häufigkeit den DnB-Prior des Platzes erreicht: Kick auf der 1 ab 6/8, Two-Step-Kick (3+, 16tel 10) ab 6/8, 16tel 11 ab 7/8, seltene Plätze nur 8/8, **auf Snare-Plätzen (2/4, Halftime 3) nie Kick**; Snare auf 2/4 ab 5/8, Ghosts nur 8/8.
+- Nur wenn die Takt-Grammatik die 1 sicher hat, im Drop, Phase stabil, nicht im 4. Takt vor einer Phrasengrenze. Fehltreffer sperren den Platz 2 Takte. Gridsprung leert das Fenster.
+- Ergebnis DtD (gegen Stems): Kick-Vorhersagen richtig 75 → 96 %, Snare 77 → 98 %; Abdeckung 30 → 37 % der echten Kicks, 40 → 46 % der Snares 2/4. Andere Tracks (bestätigt durch Erkennung): Shrike 80 → 94 %, Cerberus 81 → 86 %.
+- Bewusster Tausch: weniger, aber fast immer richtige Vorhersagen; nicht vorhergesagte Treffer kommen über die Erkennung (~12–20 ms Latenz).
+- Snare-Flash-Schalter (HUD, Taste B, `SNARE_FLASH` oben im App-Code): jede Haupt-Snare hebt das Bild in die hellen Farben der Preset-Palette.
+
 ### 2.8 Feature-Bus (einzige Schnittstelle zwischen Analyse und Rendering)
 
 ```text
@@ -283,6 +291,7 @@ Basiswerte aus den Randomizer-Bereichen des Schemas (35 % bleiben Default), mind
 ## 8. Status-Log
 
 - 25.11.2026 – Konzept erstellt.
+- 07.12.2026 – **Phase 2.9**: Vorhersage v2 nach DnB-Mustern (2.8f), Hat-Vorhersage entfernt, Overlay nur Kick/Snare, Snare-Flash-Schalter. DtD: Vorhersage Kick 96 %, Snare 98 % richtig.
 - 26.11.2026 – **Phase 2.8**: 10 weitere Generator-Systeme (3.1c), Mischmodi zwischen den Slots, Wellenform-Renderer (Abweichung vom Bus dokumentiert), Mitte-Schalter, 20 neue Presets (43 total). Analyse unverändert.
 - 26.11.2026 – **Phase 2.7**: Generator-Layer mit 10 Bildsystemen aus dem Audio-Verlauf (3.1b), Datamosh/Smear, 2 SDF-Szenen, Attraktor-Partikel, 12 neue Presets, weniger Kaleidoskop; Raster-Wächter (2.8e) für Schnitte/Tempo-/Phasensprünge, Testszenarien `cut`/`cut2`, Mix ohne Beatmatching. Synthetische Suite und DtD unverändert gut.
 - 26.11.2026 – **Phase 2.6** (Analyse, mit DtD-Drum-Stems von Thomas): Takt-Grammatik für die 1 (2.8b), Profile aus der Grammatik, Kick braucht HF-Transienten, DJ-Mix-Test + Pseudo-Referenz (2.8c), Stem-Referenz-Tool (2.9), Vocals vorbereitet/aus (2.8d), Overlay-Zeile «DIE 1». DtD: die 1 12 % → 92–94 %, Kick F1 16 → 63 %; 4-Track-Mix 22 % → 89–91 %; synthetische Suite gleich oder besser (Neuro Kick 81 → 84 %). Offen: Kick-Fehltreffer in drumlosen Teilen, Lock-Zeit bei gefilterten Intro-Drums, Vocals.

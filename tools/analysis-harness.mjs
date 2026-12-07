@@ -194,6 +194,16 @@ function evaluateTruth(res, T, opt = {}) {
   m.pred = pred.length;
   m.predFalse = pred.filter(e => !gt.some(g => (e.type === 'kick' ? g.type === 'kick' : e.type === 'hat' ? g.type === 'hat' || g.type === 'hatMasked' : g.type === 'snare' || g.type === 'ghost') && Math.abs(g.t - e.t) < TOL)).length;
   m.snareAsHat = 0;
+  // Vorhersage pro Typ: was lag an der vorhergesagten Stelle wirklich? (Kick / Snare / Ghost / Hat / nichts)
+  m.predBy = {};
+  for (const e of pred) {
+    const fam = e.type === 'kick' ? 'kick' : e.type === 'hat' ? 'hat' : 'snare';
+    const at = gt.filter(g => Math.abs(g.t - e.t) < TOL).map(g => g.type);
+    const what = at.includes('kick') ? 'kick' : at.includes('snare') ? 'snare' : at.includes('ghost') ? 'ghost' : at.includes('hat') || at.includes('hatMasked') ? 'hat' : at.includes('perc') ? 'perc' : 'nichts';
+    const r = m.predBy[fam] || (m.predBy[fam] = { n: 0 }); r.n++; r[what] = (r[what] || 0) + 1;
+  }
+  const gK = gt.filter(g => g.type === 'kick').length, gS = gt.filter(g => g.type === 'snare').length;
+  m.predCover = { kick: (m.predBy.kick?.kick || 0) / Math.max(1, gK), snare: (m.predBy.snare?.snare || 0) / Math.max(1, gS) };
   return m;
 }
 function barLine(T, m, from = -1e9, to = 1e9) {
@@ -214,6 +224,10 @@ function truthReport(name, m, T, from, to) {
   const row = (k, r) => console.log(`  ${k.padEnd(11)} P ${pct(r.P)}  R ${pct(r.R)}  F1 ${pct(r.F1)}  det ${String(r.det).padStart(4)} / gt ${String(r.gt).padStart(4)}  Latenz Ø ${ms(r.latMs)} ms`);
   row('Kick', m.kick); row('Snare 2/4', m.snareMain); row('Snare alle', m.snareAll); row('Hats', m.hat);
   console.log(`  Vorhersagen ${m.pred} (falsch ${m.predFalse})`);
+  for (const [fam, r] of Object.entries(m.predBy || {})) {
+    const ok = r[fam] || 0;
+    console.log(`    ${fam.padEnd(6)} gesendet ${String(r.n).padStart(4)} · richtig ${pct(ok / r.n)} · dort lag: ${Object.entries(r).filter(([k]) => k !== 'n').map(([k, v]) => k + ' ' + v).join(', ')}${fam in (m.predCover || {}) ? ` · deckt ${pct(m.predCover[fam])} der echten ${fam === 'kick' ? 'Kicks' : 'Snares 2/4'} ab` : ''}`);
+  }
   console.log(`  Takte: ${barLine(T, m, from, to)}`);
   console.log('         # = Raster + 1 korrekt · 1/2/3 = Phase ok, die 1 um n Beats versetzt · h = ½ Beat versetzt · x = Phase falsch · . = nicht eingerastet');
 }
