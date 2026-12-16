@@ -2018,6 +2018,127 @@ const PRESETS = [
     mods: [['buildProg', 'fb.zoom', 0.02, { c: 'sq' }], ['buildProg', 'sd.speed', 3, { c: 'sq' }], ['buildProg', 'fb.rot', 0.015, { c: 'sq' }],
       ['buildProg', 'pt.size', -0.35], ['buildProg', 'co.exposure', 0.6, { c: 'sq' }], ['buildProg', 'fb.decay', 0.05, { c: 'sq' }],
       ['hit', 'co.exposure', 0.35], ['fill', 'co.flash', 0.5], ['buildProg', 'co.chroma', 0.01]] },
+  // ---- P2.14: Presets für die neuen Systeme, nach Stilfamilie (family). Ohne family = 'grime' (alle bisherigen).
+  // Der Director bleibt pro Track (CONFIG.director.familyDrops Drops) in einer Familie.
+  // Familie «neon»: Farbe statt Gradient-Map, Laser im Dunst
+  { name: 'Neon Rain', tags: ['drop'], family: 'neon', base: {
+      'g1.amount': 0.9, 'g1.type': 16, 'g1.scale': 1.1, 'g1.speed': 1.2, 'g1.detail': 0.6, 'g1.react': 1.2, 'g1.tint': 0.55, 'g1.dry': 0.4,
+      'lz.amount': 0.9, 'lz.type': 0, 'lz.count': 10, 'lz.spread': 0.55, 'lz.speed': 0.5, 'lz.chase': 1, 'lz.tint': 0.85, 'ly.x': 0.35,
+      'fb.decay': 0.84, 'fb.blur': 0.25, 'co.mono': 0, 'co.palette': 8, 'co.bloom': 1.1, 'co.contrast': 1.3, 'co.grain': 0.08, 'co.sat': 1.2, 'dr.strobe': 0.35, 'dr.trans': 2 },
+    mods: [['kick', 'co.exposure', 0.5], ['snare', 'lz.spread', 0.25, { d: 0.2 }], ['bassLfoBi', 'ly.x', 0.06, { sm: 0.08 }], ['hat', 'g1.react', 0.4]],
+    stamps: { snare: ['bar', 0.01, 0.15] },
+    calm: { 'lz.amount': 0.3, 'lz.chase': 0, 'lz.speed': 0.15, 'g1.speed': 0.4, 'fb.decay': 0.95, 'co.exposure': 1.1 },
+    build: { 'lz.chase': 4, 'lz.speed': 1.2, 'g1.speed': 2 } },
+  { name: 'Ion Scanner', tags: ['drop'], family: 'neon', base: {
+      'lz.amount': 1.9, 'lz.type': 1, 'lz.count': 12, 'lz.spread': 0.7, 'lz.speed': 0.8, 'lz.width': 0.2, 'lz.haze': 0.75, 'lz.chase': 2, 'lz.tint': 0.95, 'lz.y': -1,
+      'g1.amount': 0.45, 'g1.type': 15, 'g1.react': 1.5, 'g1.tint': 0.7, 'g1.dry': 0.6,
+      'fb.decay': 0.8, 'co.mono': 0, 'co.palette': 14, 'co.bloom': 1.5, 'co.exposure': 2.2, 'co.contrast': 1.35, 'co.grain': 0.06, 'dr.strobe': 0.5, 'dr.trans': 3 },
+    mods: [['kick', 'lz.width', 0.25, { d: 0.12 }], ['bassLfoBi', 'lz.spread', 0.2, { sm: 0.1 }], ['snare', 'co.chroma', 0.008]],
+    stamps: {},
+    calm: { 'lz.amount': 0.4, 'lz.chase': 0, 'lz.speed': 0.2, 'g1.amount': 0.2, 'co.exposure': 1.1 },
+    build: { 'lz.chase': 1, 'lz.speed': 1.6 } },
+  { name: 'Caustic Glass', tags: ['drop'], family: 'neon', base: {
+      'g1.amount': 0.55, 'g1.type': 17, 'g1.scale': 1.2, 'g1.speed': 0.6, 'g1.react': 1, 'g1.tint': 0.6, 'g1.dry': 0.3,
+      'g2.amount': 0.35, 'g2.type': 10, 'g2.tint': 0.9, 'gl.blend': 2,
+      'fb.decay': 0.8, 'fb.flow': 0.003, 'fb.blur': 0.3, 'co.mono': 0, 'co.palette': 12, 'co.bloom': 0.7, 'co.exposure': 1.1, 'co.contrast': 1.25, 'co.sat': 1.1, 'ly.y': -0.15, 'dr.trans': 4 },
+    mods: [['bassLfo', 'g1.detail', 0.4, { sm: 0.1 }], ['kick', 'co.exposure', 0.45], ['snare', 'g2.amount', 0.4, { d: 0.15 }], ['bassPitch', 'co.palShift', 0.08, { sm: 0.3 }]],
+    stamps: {},
+    calm: { 'g2.amount': 0, 'g1.speed': 0.2, 'fb.decay': 0.95, 'co.exposure': 1.1 },
+    build: { 'g1.speed': 1.4, 'g2.amount': 0.6 } },
+  // Familie «chrome»: 3D-Welten und beleuchteter Raymarcher, ruhige Kamerafahrten, harte Schnitte auf der 1
+  { name: 'Chrome Hall', tags: ['drop'], family: 'chrome', base: {
+      'sd.amount': 1.1, 'sd.scene': 6, 'sd.lit': 1, 'sd.dry': 1, 'sd.speed': 1.2, 'sd.rep': 3, 'sd.glow': 0.6, 'sd.tint': 0.85,
+      'fb.decay': 0.7, 'co.mono': 0, 'co.palette': 9, 'co.bloom': 0.7, 'co.contrast': 1.3, 'co.grain': 0.07, 'co.vignette': 1.2, 'dr.trans': 2 },
+    mods: [['kick', 'sd.pulse', 0.8], ['kick', 'co.exposure', 0.4], ['bassLfoBi', 'sd.roll', 0.15, { sm: 0.1 }], ['energy', 'sd.speed', 1]],
+    stamps: {},
+    calm: { 'sd.speed': 0.25, 'co.exposure': 1.1 }, build: { 'sd.speed': 3 } },
+  { name: 'Mercury', tags: ['drop'], family: 'chrome', base: {
+      'sd.amount': 1.2, 'sd.scene': 7, 'sd.lit': 1, 'sd.dry': 1, 'sd.speed': 0.8, 'sd.displace': 0.5, 'sd.tint': 0.75, 'ly.x': 0.3,
+      'lz.amount': 0.5, 'lz.type': 3, 'lz.count': 6, 'lz.chase': 3, 'lz.tint': 0.95,
+      'fb.decay': 0.72, 'co.mono': 0, 'co.palette': 9, 'co.bloom': 0.8, 'co.contrast': 1.35, 'co.grain': 0.06, 'dr.trans': 1 },
+    mods: [['kick', 'sd.pulse', 1], ['harm', 'sd.displace', 0.4], ['snare', 'co.exposure', 0.5], ['bassPitch', 'sd.twist', 0.3, { sm: 0.3 }]],
+    stamps: {},
+    calm: { 'sd.displace': 0.2, 'lz.amount': 0.15, 'co.exposure': 1.1 }, build: { 'sd.displace': 0.9, 'lz.chase': 1 } },
+  { name: 'Night City', tags: ['drop'], family: 'chrome', base: {
+      'w3.amount': 1.4, 'w3.type': 0, 'w3.density': 0.6, 'w3.edge': 1.4, 'w3.emit': 2.2, 'w3.light': 1.5, 'w3.fog': 0.06, 'w3.tint': 0.85, 'w3.dry': 1,
+      'cm.mode': 1, 'cm.speed': 1, 'cm.height': 1.6, 'cm.cut': 4, 'cm.shake': 0.6,
+      'fb.decay': 0.75, 'co.mono': 0, 'co.palette': 15, 'co.bloom': 1.2, 'co.exposure': 2.6, 'co.contrast': 1.25, 'co.grain': 0.09, 'co.halation': 0.3, 'dr.trans': 2 },
+    mods: [['kick', 'w3.edge', 0.8, { d: 0.12 }], ['energy', 'cm.speed', 0.8], ['snare', 'w3.emit', 0.6, { d: 0.15 }]],
+    stamps: {},
+    calm: { 'cm.speed': 0.3, 'cm.cut': 0, 'w3.edge': 0.4, 'co.exposure': 1.1 }, build: { 'cm.speed': 2.2, 'cm.cut': 1 } },
+  { name: 'Voxel Sea', tags: ['drop'], family: 'chrome', base: {
+      'w3.amount': 1.4, 'w3.type': 3, 'w3.density': 0.6, 'w3.react': 1.4, 'w3.edge': 1.8, 'w3.light': 1.7, 'w3.fog': 0.08, 'w3.tint': 0.7,
+      'cm.mode': 2, 'cm.speed': 0.7, 'cm.height': 5, 'cm.cut': 8, 'cm.dolly': 0.6,
+      'fb.decay': 0.72, 'co.mono': 0, 'co.palette': 11, 'co.bloom': 0.9, 'co.exposure': 1.5, 'co.contrast': 1.3, 'co.grain': 0.08, 'dr.trans': 3 },
+    mods: [['kick', 'w3.react', 0.8], ['bassLfoBi', 'cm.tilt', 0.1, { sm: 0.1 }], ['snare', 'co.exposure', 0.4]],
+    stamps: {},
+    calm: { 'w3.react': 0.4, 'cm.speed': 0.25, 'co.exposure': 1.1 }, build: { 'cm.speed': 1.6, 'w3.react': 2 } },
+  { name: 'Monolith Hall', tags: ['drop'], family: 'chrome', base: {
+      'w3.amount': 1.5, 'w3.type': 2, 'w3.density': 0.5, 'w3.edge': 2.2, 'w3.light': 1.8, 'w3.fog': 0.1, 'w3.tint': 0.9,
+      'cm.mode': 0, 'cm.speed': 0.6, 'cm.dist': 12, 'cm.cut': 4,
+      'lz.amount': 0.6, 'lz.type': 0, 'lz.count': 6, 'lz.spread': 0.3, 'lz.chase': 2, 'lz.tint': 0.95,
+      'fb.decay': 0.7, 'co.mono': 0.5, 'co.palette': 9, 'co.bloom': 1.0, 'co.exposure': 2.8, 'co.contrast': 1.4, 'co.grain': 0.1, 'dr.trans': 4 },
+    mods: [['kick', 'w3.edge', 1, { d: 0.1 }], ['snare', 'lz.amount', 0.5, { d: 0.15 }], ['energy', 'cm.speed', 0.6]],
+    stamps: {},
+    calm: { 'lz.amount': 0, 'cm.speed': 0.2, 'co.exposure': 1.0 }, build: { 'lz.chase': 1, 'cm.speed': 1.5 } },
+  // Familie «organic»: Simulationen – Tinte, Schleimpilz, Rauch, Attraktor
+  { name: 'Ink', tags: ['drop'], family: 'organic', base: {
+      'sm.amount': 1, 'sm.type': 0, 'sm.react': 1.2, 'sm.stir': 0.7, 'sm.swirl': 0.5, 'sm.tint': 0.7, 'sm.dry': 0.85,
+      'pt.amount': 0.45, 'pt.streak': 0.7, 'pt.psize': 1.2, 'pt.fluid': 1.4, 'pt.shape': 4, 'pt.tint': 0.95,
+      'fb.decay': 0.8, 'co.mono': 0, 'co.palette': 12, 'co.bloom': 0.7, 'co.contrast': 1.3, 'co.grain': 0.08, 'dr.trans': 4 },
+    mods: [['bassLfo', 'sm.stir', 0.6, { sm: 0.1 }], ['snare', 'co.exposure', 0.35], ['energy', 'pt.amount', 0.3]],
+    stamps: {},
+    calm: { 'sm.react': 0.4, 'sm.stir': 0.4, 'pt.amount': 0.15, 'co.exposure': 1.1 }, build: { 'sm.stir': 1.4, 'sm.swirl': 0.9 } },
+  { name: 'Mycel', tags: ['drop'], family: 'organic', base: {
+      'sm.amount': 1.6, 'sm.type': 1, 'sm.react': 1, 'sm.stir': 0.8, 'sm.swirl': 0.45, 'sm.visc': 0.5, 'sm.fade': 0.94, 'sm.tint': 0.8, 'sm.dry': 1,
+      'fb.decay': 0.75, 'co.mono': 0, 'co.palette': 13, 'co.bloom': 0.8, 'co.exposure': 2, 'co.contrast': 1.35, 'co.grain': 0.1, 'dr.trans': 1 },
+    mods: [['bassLfoBi', 'sm.swirl', 0.15, { sm: 0.1 }], ['kick', 'co.exposure', 0.4], ['harm', 'sm.visc', 0.3]],
+    stamps: {},
+    calm: { 'sm.react': 0.3, 'sm.fade': 0.97, 'co.exposure': 1.0 }, build: { 'sm.swirl': 0.8, 'sm.stir': 1.5 } },
+  { name: 'Ember Smoke', tags: ['drop'], family: 'organic', base: {
+      'sm.amount': 1.1, 'sm.type': 2, 'sm.react': 1.2, 'sm.stir': 1, 'sm.swirl': 0.6, 'sm.fade': 0.975, 'sm.tint': 0.85, 'sm.dry': 0.7,
+      'pt.amount': 0.5, 'pt.streak': 0.5, 'pt.fluid': 1.8, 'pt.shape': 1, 'pt.flow': 1.5, 'pt.tint': 1,
+      'fb.decay': 0.86, 'fb.shiftY': 0.002, 'co.mono': 0, 'co.palette': 11, 'co.bloom': 0.9, 'co.contrast': 1.3, 'co.grain': 0.12, 'co.halation': 0.4, 'ly.x': -0.3, 'dr.trans': 4 },
+    mods: [['kick', 'co.exposure', 0.4], ['bassLfoBi', 'ly.x', 0.08, { sm: 0.1 }], ['snare', 'pt.burst', 2]],
+    stamps: {},
+    calm: { 'sm.react': 0.4, 'pt.amount': 0.2, 'co.exposure': 1.1 }, build: { 'sm.stir': 1.8, 'pt.flow': 3 } },
+  { name: 'Strange Attractor', tags: ['drop'], family: 'organic', base: {
+      'w3.amount': 1.6, 'w3.type': 4, 'w3.density': 0.3, 'w3.react': 1.2, 'w3.tint': 0.8, 'w3.dry': 0.8,
+      'cm.mode': 0, 'cm.speed': 0.5, 'cm.dist': 8,
+      'fb.decay': 0.82, 'fb.blur': 0.3, 'co.mono': 0, 'co.palette': 8, 'co.bloom': 0.9, 'co.exposure': 1.7, 'co.contrast': 1.3, 'co.grain': 0.07, 'dr.trans': 2 },
+    mods: [['kick', 'w3.react', 0.8], ['energy', 'cm.speed', 0.6], ['snare', 'co.exposure', 0.35]],
+    stamps: {},
+    calm: { 'cm.speed': 0.15, 'co.exposure': 1.1 }, build: { 'cm.speed': 1.4 } },
+  // Familie «stage»: virtuelle Lichtinstallation – Rig, Vorhang, LED-Wand; Chases aus dem gelernten Muster
+  { name: 'Light Rig', tags: ['drop'], family: 'stage', base: {
+      'lz.amount': 1.0, 'lz.type': 3, 'lz.count': 10, 'lz.spread': 0.8, 'lz.speed': 0.5, 'lz.width': 0.2, 'lz.haze': 0.8, 'lz.chase': 3, 'lz.tint': 0.95, 'lz.dry': 0.85,
+      'fb.decay': 0.7, 'co.mono': 1, 'co.palette': 0, 'co.bloom': 0.7, 'co.exposure': 1.7, 'co.contrast': 1.4, 'co.grain': 0.1, 'dr.strobe': 0.5, 'dr.trans': 0 },
+    mods: [['kick', 'co.exposure', 0.4], ['bassLfoBi', 'lz.spread', 0.1, { sm: 0.1 }]],
+    stamps: {},
+    calm: { 'lz.chase': 0, 'lz.speed': 0.15, 'lz.amount': 0.25 }, build: { 'lz.chase': 1, 'lz.speed': 1.4 } },
+  { name: 'Laser Curtain', tags: ['drop'], family: 'stage', base: {
+      'lz.amount': 1.7, 'lz.type': 2, 'lz.count': 16, 'lz.spread': 0.75, 'lz.speed': 0.6, 'lz.width': 0.15, 'lz.haze': 0.7, 'lz.chase': 4, 'lz.tint': 0.9,
+      'g1.amount': 0.35, 'g1.type': 6, 'g1.tint': 0.6,
+      'fb.decay': 0.82, 'fb.smear': 0.15, 'co.mono': 0, 'co.palette': 14, 'co.bloom': 1.4, 'co.exposure': 2, 'co.contrast': 1.35, 'co.grain': 0.07, 'dr.strobe': 0.4, 'dr.trans': 3 },
+    mods: [['kick', 'lz.width', 0.2, { d: 0.1 }], ['snare', 'co.exposure', 0.4], ['bassLfoBi', 'fb.smearAng', 0.4]],
+    stamps: {},
+    calm: { 'lz.chase': 0, 'lz.amount': 0.35, 'lz.speed': 0.2, 'g1.amount': 0 }, build: { 'lz.chase': 1, 'lz.speed': 1.5 } },
+  { name: 'LED Wall', tags: ['drop'], family: 'stage', base: {
+      'w3.amount': 1, 'w3.type': 1, 'w3.edge': 0.5, 'w3.emit': 1.6, 'w3.light': 1, 'w3.tint': 0.9, 'w3.hide2d': 1,
+      'g1.amount': 1, 'g1.type': 1, 'g1.react': 1.4,
+      'cm.mode': 0, 'cm.speed': 0.35, 'cm.dist': 7, 'cm.height': 2.5, 'cm.cut': 8,
+      'lz.amount': 0.6, 'lz.type': 0, 'lz.count': 8, 'lz.chase': 2, 'lz.tint': 1,
+      'fb.decay': 0.7, 'co.mono': 0, 'co.palette': 10, 'co.bloom': 0.9, 'co.contrast': 1.3, 'co.grain': 0.08, 'dr.strobe': 0.3, 'dr.trans': 2 },
+    mods: [['kick', 'w3.emit', 0.6, { d: 0.12 }], ['snare', 'lz.amount', 0.4, { d: 0.15 }]],
+    stamps: {},
+    calm: { 'lz.amount': 0, 'cm.speed': 0.12, 'g1.react': 0.4 }, build: { 'lz.chase': 1 } },
+  { name: 'Sort Wall', tags: ['drop'], family: 'grime', base: {
+      'g1.amount': 1, 'g1.type': 2, 'g1.react': 1.3, 'g1.scale': 1.1,
+      'fb.decay': 0.9, 'fb.sort': 0.7, 'fb.sortThr': 0.3, 'fb.smearAng': 0, 'fb.blur': 0.1,
+      'co.palette': 0, 'co.contrast': 1.5, 'co.grain': 0.14, 'co.dust': 0.5, 'co.exposure': 1.3, 'dr.trans': 3 },
+    mods: [['snare', 'fb.sort', 0.3, { d: 0.2 }], ['kick', 'co.exposure', 0.5], ['bassLfoBi', 'fb.sortThr', 0.1, { sm: 0.1 }]],
+    stamps: { snare: ['bar', 0.006, 0.2] },
+    calm: { 'fb.sort': 0.2, 'g1.react': 0.3, 'fb.decay': 0.95 }, build: { 'fb.sort': 1 } },
 ];
 
 // Kuratierte Paarungen für den Randomizer: [Quelle, Ziel, [min, max], Optionen]
@@ -3452,7 +3573,8 @@ class CamRig {
     const dist = P('cm.dist') * dolly * (0.75 + 0.5 * r(1)), hgt = P('cm.height') * (0.6 + 0.8 * r(2));
     let pos, tgt;
     if (mode === 0) {          // Orbit um das Zentrum der Welt
-      const a = this.ang + r(3) * 6.283;
+      // LED-Wand hat nur eine Schauseite: dort pendeln statt umrunden
+      const a = Math.round(P('w3.type')) === 1 ? Math.sin(this.ang * 2) * 0.6 + (r(3) - 0.5) * 0.8 : this.ang + r(3) * 6.283;
       tgt = [0, 2.2, -6]; pos = [tgt[0] + Math.sin(a) * dist, hgt, tgt[2] + Math.cos(a) * dist];
     } else if (mode === 1) {   // Flug: nach vorn (−z), leicht seitlich versetzt je Schnitt
       const x = (r(4) - 0.5) * dist * 0.3;
@@ -3558,10 +3680,10 @@ fn force(uv: vec2f) -> vec2f {
   let sc = vec2f(hash11(sys.cs * 1.31) - 0.5, hash11(sys.cs * 2.77) - 0.5) * asp() * 1.4;
   let ds = p - sc; d += exp(-dot(ds, ds) * 90.0) * sys.ss * 0.6 * pv(SM_REACT);
   let st = vec2f(sin(sys.time * 0.53), sin(sys.time * 0.71 + 1.0)) * asp() * 0.65;
-  let dr = p - st; d += exp(-dot(dr, dr) * 60.0) * 0.06 * (0.4 + abs(sys.n3)) * pv(SM_STIR) * min(sys.dt, 0.033) * 60.0;
+  let dr = p - st; d += exp(-dot(dr, dr) * 60.0) * 0.06 * (0.4 + abs(sys.n3)) * pv(SM_STIR) * min(sys.dt, 0.25) * 60.0;
   if (u32(round(pv(SM_TYPE))) == 2u) {                                   // Rauch: Quelle unter dem Fokus, Kick pufft nach
     let sq = p - f - vec2f(sin(sys.time * 0.3) * 0.15, -0.75); let rq = sq * vec2f(1.0, 2.5);
-    d += exp(-dot(rq, rq) * 40.0) * (0.03 + 0.25 * sys.sk * pv(SM_REACT)) * pv(SM_STIR) * (0.6 + 0.8 * vnoise(p * 9.0 + sys.time * 2.0)) * dt * 60.0;
+    d += exp(-dot(rq, rq) * 40.0) * (0.03 + 0.25 * sys.sk * pv(SM_REACT)) * pv(SM_STIR) * (0.6 + 0.8 * vnoise(p * 9.0 + sys.time * 2.0)) * min(sys.dt, 0.25) * 60.0;
   }
   return vec4f(min(d, 4.0), 0.0, 0.0, 1.0);
 }`;
@@ -4467,6 +4589,8 @@ class Drama {
     } else if (mode === 3) {   // gelerntes 16tel-Muster des Tracks: Gruppe 0 = Kick, 1 = Snare, 2 = Hats
       const pat = analyzer.pat, sl = (4 * analyzer.down + Math.floor(ck.barPhase * 16)) % 16; mask = 0;
       for (let i = 0; i < n; i++) { const g = i % 3, v = g === 0 ? pat.K[sl] : g === 1 ? pat.S[sl] : pat.H[sl]; if (v > (g === 2 ? 0.4 : 0.5)) mask += 2 ** i; }
+      if (mask && sl !== this.patSl) { this.patMask = mask; this.hitT = t; } this.patSl = sl;   // leere 16tel: letzter Schritt glimmt nach
+      mask = this.patMask || all; lvl = 0.3 + 0.7 * Math.exp(-(t - this.hitT) / 0.15);
     } else if (mode === 4) {
       if (ck.barIndex !== this.lastBarRnd) { this.lastBarRnd = ck.barIndex; let m = 0; for (let i = 0; i < n; i++) if (Math.random() < 0.5) m += 2 ** i; this.rndMask = m || 1; }
       mask = this.rndMask;
