@@ -103,6 +103,7 @@ button.primary{border-color:var(--acc)}
   <button id="hFav" title="Als Favorit speichern (S)">★</button>
   <button id="hEd" title="Editor (E)">Editor</button>
   <button id="hCtr" title="Bildfokus auf die Mitte (C)">Mitte</button>
+  <button id="hFam" title="Stilfamilie: Auto → grime → neon → chrome → organic → stage (G)">Stil: Auto</button>
   <button id="hSnf" title="Heller Flash auf jede Snare (B)">Snare-Flash</button>
   <label class="int">Intensity <input id="int" type="range" min="0.25" max="4" step="0.05" value="1"> <span id="intV">1.00</span></label>
   <label class="int">Akzent <input id="acc" type="range" min="0" max="2" step="0.05" value="1"> <span id="accV">1.00</span></label>
@@ -125,7 +126,7 @@ button.primary{border-color:var(--acc)}
   <p><b>Panel rechts</b> – Pegel pro Analyseband relativ zum laufenden Maximum. Bass-Bewegung = harmonische Energie 400–1600 Hz (Drums herausgerechnet), Bass-LFO = daraus abgeleitete Modulation im Raster.</p>
   <p><b>Zeitleiste</b> – letzte 2 Takte. Volle Striche = erkannt, hohle = vorhergesagt. BASS: graue Striche = Bass-Stabs, rote Marken mit Note = Notenwechsel. MIDS: harmonische Einsätze (Stabs, Chords, Vocals).</p>
   <h2>Tasten</h2>
-  <p>← → / 1–9 Preset · A Director · X Zufalls-Preset (geprüft) · M Mutieren · S Favorit speichern · E Editor · − / + Intensity · D Overlay · H Hilfe · T Tap · R Downbeat · [ ] Phase · F Vollbild · C Bildfokus Mitte an/aus · B Snare-Flash an/aus · Esc Quelle</p>
+  <p>← → / 1–9 Preset · A Director · X Zufalls-Preset (geprüft) · M Mutieren · S Favorit speichern · E Editor · − / + Intensity · D Overlay · H Hilfe · T Tap · R Downbeat · [ ] Phase · F Vollbild · G Stilfamilie (Auto/fest) · C Bildfokus Mitte an/aus · B Snare-Flash an/aus · Esc Quelle</p>
   <h2>Editor, Speicher, Zufall</h2>
   <p><b>Editor (E)</b> – alle Parameter des aktiven Presets nach Gruppen. Tabs <b>Drop / Breakdown / Build</b>: im Breakdown- und Build-Tab überschreiben nur geänderte Regler (rot, ●) den Drop-Wert. «Zustand vorschauen» erzwingt den Look des Tabs, auch wenn der Track gerade im Drop ist. Doppelklick auf einen Reglernamen setzt ihn zurück. Dazu Modulationen (Quelle → Ziel, Betrag, Kurve, nur in Zustand, Abklingzeit), Stempel pro Event, Paletten-Farben (global) und Akzent pro Preset.</p>
   <p><b>Speicher</b> – eigene Presets liegen im Browser-Speicher dieses Browsers (localStorage). Eingebaute Presets werden beim Speichern als eigene Kopie abgelegt. Sichern/Übertragen über «JSON kopieren» und «JSON importieren». «Director nutzt» wählt die Bank: alle, nur eigene oder nur Favoriten.</p>
@@ -2305,6 +2306,11 @@ class Director {
     const p = L[this.idx[tag] % L.length]; this.idx[tag]++; return p;
   }
   get families() { return [...new Set(this.bank.map(p => p.family || 'grime'))]; }
+  // Von Hand (HUD «Stil», Taste G): f = Familie fest, null = Auto (wechselt nach familyDrops Drops / Grid-Reset)
+  setFamily(f, bpm) {
+    this.cfg.family = f; this.drops = 0;
+    if (f) { this.family = f; this.go(this.pick('drop'), 2, bpm); }
+  }
   nextFamily() { if (this.cfg.family) return; const F = this.families; this.family = F[(F.indexOf(this.family) + 1) % F.length]; this.drops = 0; }
   go(def, beats, bpm) {
     if (!def) return;
@@ -4952,6 +4958,15 @@ try { setAccent(+(localStorage.getItem('qzb.accent') ?? 1)); } catch (e) { setAc
 $('acc').oninput = e => setAccent(+e.target.value);
 const help = () => $('help').classList.toggle('hidden');
 $('hHelp').onclick = help; $('helpClose').onclick = help;
+// Stilfamilie von Hand: Auto → grime → neon → chrome → organic → stage → Auto (im Browser gespeichert)
+const famLabel = () => { const f = CONFIG.director.family; $('hFam').textContent = 'Stil: ' + (f || 'Auto'); $('hFam').classList.toggle('primary', !!f); };
+const cycleFamily = () => {
+  const F = [null, ...director.families], cur = F.indexOf(CONFIG.director.family || null), f = F[(cur + 1) % F.length];
+  director.setFamily(f, bpmNow()); try { localStorage.setItem('qzb.family', f || ''); } catch (e) {}
+  famLabel(); toast(f ? `Stilfamilie fest: ${f}` : `Stilfamilie: Auto (wechselt alle ${CONFIG.director.familyDrops} Drops), gerade ${director.family}`);
+};
+try { const f = localStorage.getItem('qzb.family'); if (f && director.families.includes(f)) director.setFamily(f, 174); } catch (e) {}
+$('hFam').onclick = cycleFamily; famLabel();
 const toggleCenter = () => { centerOn = !centerOn; try { localStorage.setItem('qzb.center', centerOn ? '1' : '0'); } catch (e) {} $('hCtr').classList.toggle('primary', centerOn); toast(centerOn ? 'Bildfokus: Mitte' : 'Bildfokus: wie im Preset'); };
 $('hCtr').onclick = toggleCenter; $('hCtr').classList.toggle('primary', centerOn);
 const toggleSnFlash = () => { snFlashOn = !snFlashOn; try { localStorage.setItem('qzb.snflash', snFlashOn ? '1' : '0'); } catch (e) {} $('hSnf').classList.toggle('primary', snFlashOn); toast(snFlashOn ? 'Snare-Flash an' : 'Snare-Flash aus'); };
@@ -4981,6 +4996,7 @@ addEventListener('keydown', e => {
   else if (k === '+' || k === '=') setIntensity(intensity + 0.1);
   else if (k === 'arrowright') selectPreset(1);
   else if (k === 'a') toggleAuto();
+  else if (k === 'g') cycleFamily();
   else if (k === 'x') randomize();
   else if (k === 'm') mutate();
   else if (k === 's') favorite();
