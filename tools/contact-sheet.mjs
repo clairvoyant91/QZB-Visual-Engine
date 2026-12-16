@@ -25,6 +25,8 @@ const out = resolve(opt('out') || '/tmp/qzb-contact');
 const W = +(opt('w') || 640), H = +(opt('h') || 360), settle = +(opt('settle') || 1800);
 const states = (opt('states') || 'drop').split(',');
 const scenario = opt('scenario') || 'standard';
+// --set co.mono=0,co.palette=8 : Basiswerte aller Presets für diesen Lauf überschreiben (Look-Vergleiche)
+const setOv = Object.fromEntries((opt('set') || '').split(',').filter(Boolean).map(kv => { const [k, v] = kv.split('='); return [k, +v]; }));
 mkdirSync(out, { recursive: true });
 
 const gpuArgs = flag('gpu') ? ['--enable-unsafe-webgpu', '--enable-features=Vulkan'] :
@@ -34,10 +36,11 @@ const page = await browser.newPage({ viewport: { width: W, height: H }, deviceSc
 const log = [];
 page.on('console', m => { if (['error', 'warning'].includes(m.type())) log.push(`[${m.type()}] ${m.text()}`); });
 page.on('pageerror', e => log.push('[pageerror] ' + e.message));
-await page.goto(pathToFileURL(file).href + (flag('timing') ? '#timing' : ''));
+await page.goto(pathToFileURL(file).href + '#noadapt');
 await page.selectOption('#scn', scenario);
 await page.click('#bTest');
 await page.waitForFunction(() => window.QZB && QZB.renderer && QZB.analyzer, null, { timeout: 30000 });
+await page.evaluate(ov => { window.__setOv = ov; }, setOv);
 await page.evaluate(() => { QZB.overlay.visible = false; document.getElementById('hud').style.display = 'none'; QZB.director.auto = false; });
 // Einrasten lassen (Testsignal), damit Raster-Quellen laufen
 await page.waitForTimeout(+(opt('warm') || 6000));
@@ -51,7 +54,8 @@ for (const i of only) {
   for (const st of states) {
     await page.evaluate(([i, st]) => {
       QZB.src.preview = st.toUpperCase(); QZB.src.previewProg = 1;
-      QZB.director.go(QZB.PRESETS[i], 0, QZB.analyzer.bpm || 174);
+      const d = QZB.PRESETS[i], ov = window.__setOv || {};
+      QZB.director.go(Object.keys(ov).length ? { ...d, base: { ...d.base, ...ov }, calm: d.calm && { ...d.calm, ...ov }, build: d.build && { ...d.build, ...ov } } : d, 0, QZB.analyzer.bpm || 174);
       if (QZB.renderer.resetTiming) QZB.renderer.resetTiming();
     }, [i, st]);
     await page.waitForTimeout(settle);

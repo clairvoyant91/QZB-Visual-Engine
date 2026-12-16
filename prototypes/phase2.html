@@ -229,12 +229,18 @@ const CONFIG = {
   engine: {
     particles: 262144,     // GPU-Partikel (2^18). RTX-Klasse: 1048576 möglich
     renderScale: 1.0,      // interne Auflösung relativ zum Canvas (0.5 = halbe Auflösung, schneller)
+    // Adaptive Auflösung (P2.10): hält die Frame-Zeit unter targetMs, indem renderScale in Stufen sinkt/steigt.
+    // Gemessen wird GPU-Zeit (timestamp-query), sonst CPU-Frame-Zeit. Seite mit #noadapt öffnen = aus.
+    adaptive: { on: true, targetMs: 14, min: 0.55, max: 1.0, step: 0.1, holdSec: 2.5 },
+    bloomLevels: 6,        // Mip-Kette für Bloom (½ … 1/64 Auflösung)
+    dither: true,          // Dithering gegen Banding in dunklen Verläufen (Schwarz bleibt schwarz)
   },
 
 };
 
 // Leistungs-Override ohne Codeänderung: Seite mit #lite öffnen (¼ Partikel, halbe Auflösung)
 if (typeof location !== 'undefined' && /lite/.test(location.hash)) Object.assign(CONFIG.engine, { particles: 65536, renderScale: 0.5 });
+if (typeof location !== 'undefined' && /noadapt/.test(location.hash)) CONFIG.engine.adaptive.on = false;
 if (typeof window !== 'undefined' && window.QZB_ENGINE) Object.assign(CONFIG.engine, window.QZB_ENGINE);
 
 function processorOptions(cfg) {
@@ -1511,7 +1517,7 @@ const PARAMS = [
   ['rb.spin', -3, 3, 0, [-0.5, 0.5]],
   // Composite
   ['co.exposure', 0.3, 5, 1.6, [1, 2.4]],
-  ['co.palette', 0, 7, 0, [0, 7], 1],
+  ['co.palette', 0, 15, 0, [0, 15], 1],
   ['co.palShift', -0.5, 0.5, 0, [-0.1, 0.1]],
   ['co.contrast', 0.5, 2.5, 1.15, [0.9, 1.5]],
   ['co.bloom', 0, 3, 0.6, [0.2, 1.2]],
@@ -1584,6 +1590,13 @@ const PARAMS = [
   ['wv.twist', -1, 1, 0, [-0.3, 0.3]],
   ['wv.zoom', 1, 4, 1, [1, 4], 1],
   ['wv.react', 0, 3, 1, [0.3, 1.5]],
+  // Farbe + Ebenen (P2.10). Tint = Farbe der Ebene als Position in der Preset-Palette (0 dunkel … 1 hell, Mitte = Akzente).
+  // Dry = Anteil, der am Feedback vorbei direkt ins Bild geht (0 = wie bisher alles ins Feedback, 1 = gestochen scharf ohne Schlieren).
+  ...['g1', 'g2', 'pt', 'sd', 'rb', 'wv', 'fd'].map((k, i) => [`${k}.tint`, 0, 1, [0.72, 0.5, 0.82, 0.68, 0.78, 0.86, 0.6][i], [0.35, 0.95]]),
+  ...['g1', 'g2', 'pt', 'sd', 'rb', 'wv', 'fd'].map(k => [`${k}.dry`, 0, 1, 0, [0, 0.7]]),
+  // Look: Mono = 1 → alte Gradient-Map (Luminanz → Palette), 0 → echte Farben der Ebenen. Sat = Sättigung im Farbweg.
+  ['co.mono', 0, 1, 1, [0, 0.35]],
+  ['co.sat', 0, 2, 1, [0.8, 1.4]],
 ];
 const PI = Object.fromEntries(PARAMS.map((p, i) => [p[0], i]));
 const NP4 = Math.ceil(PARAMS.length / 4);
@@ -1598,6 +1611,15 @@ const PALETTES = [
   ['Acid', ['#000000', '#050d06', '#173f1c', '#8fd96a', '#f4ffe9']],
   ['Steel', ['#000000', '#0a0c0e', '#2b3238', '#8e9aa3', '#ffffff']],
   ['Blood', ['#000000', '#0d0000', '#3d0000', '#a30d0d', '#ff8a7a']],
+  // P2.10: mehrfarbige Paletten für den Farbweg (Tint wählt die Position) – Schwarz bleibt am Anfang
+  ['Neon Noir', ['#000000', '#0a0630', '#3b1fd1', '#ff2bd6', '#7ff7ff']],
+  ['Chrome', ['#000000', '#0b1419', '#3f6d7d', '#c9d6dc', '#fff4e0']],
+  ['Sulfur', ['#000000', '#151200', '#5f5a00', '#e9ff3b', '#ffffff']],
+  ['Infra', ['#000000', '#1a0010', '#8a0038', '#ff5a1f', '#ffd36b']],
+  ['Ocean', ['#000000', '#00121a', '#005f73', '#0ad2b4', '#e9fff8']],
+  ['Toxic', ['#000000', '#03140a', '#1f7a3d', '#b4ff00', '#f0ff9a']],
+  ['Laser', ['#000000', '#140014', '#ff0040', '#00e5ff', '#ffffff']],
+  ['Dusk', ['#000000', '#120a1e', '#5a2a6e', '#ff8a5c', '#fff0c8']],
 ];
 
 // Modulations-Quellen (alle 0..1, «bi» = −1..1). Ereignis-Hüllkurven haben eine Standard-Abklingzeit in s.
@@ -2154,7 +2176,8 @@ const WGSL_HEAD = () => `
 // rph = Taktphase, bdur = Taktdauer s, lfo = Bass-LFO 0..1
 struct Sys { res: vec2f, time: f32, aspect: f32, beat: f32, bar: f32, dt: f32, frame: f32, n0: f32, n1: f32, n2: f32, n3: f32,
   ek: f32, es: f32, eh: f32, ck: f32, cs: f32, ch: f32, head: f32, tk: f32, ts: f32, rph: f32, bdur: f32, lfo: f32,
-  sk: f32, ss: f32, rdInit: f32, pad: f32 };   // sk/ss = 1 im ersten Frame nach Kick/Snare, rdInit = Kultur neu anlegen
+  sk: f32, ss: f32, rdInit: f32, pad: f32,   // sk/ss = 1 im ersten Frame nach Kick/Snare, rdInit = Kultur neu anlegen
+  tint: array<vec4f, 8> };   // P2.10: Farbe pro Ebene (rgb linear, Luminanz 1) + w = Dry-Anteil · 0 g1 · 1 g2 · 2 pt · 3 sd · 4 rb · 5 wv · 6 fd/st · 7 3D
 struct Params { v: array<vec4f, ${NP4}> };
 const TAU = 6.2831853;
 ${PARAMS.map((p, i) => `const ${p[0].replace('.', '_').toUpperCase()}: u32 = ${i}u;`).join('\n')}
@@ -2175,6 +2198,10 @@ fn curl(p: vec2f) -> vec2f {
 }
 fn rot2(a: f32) -> mat2x2f { let c = cos(a); let s = sin(a); return mat2x2f(c, s, -s, c); }
 fn focal() -> vec2f { return vec2f(pv(LY_X), pv(LY_Y)); }
+// Ausgabe der Inject-Ebenen (P2.10): Ziel 0 = Feedback-Schleife, Ziel 1 = trockene Ebene (am Feedback vorbei)
+struct IO { @location(0) fb: vec4f, @location(1) dry: vec4f };
+fn emitC(c: vec3f, li: u32) -> IO { let w = sys.tint[li].w; var o: IO; o.fb = vec4f(c * (1.0 - w), 1.0); o.dry = vec4f(c * w, 1.0); return o; }
+fn emit(v: f32, li: u32) -> IO { return emitC(v * sys.tint[li].rgb, li); }
 struct VO { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
 @vertex fn vsFull(@builtin(vertex_index) i: u32) -> VO {
   var p = array<vec2f, 3>(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
@@ -2235,7 +2262,7 @@ struct VP { @builtin(position) pos: vec4f, @location(0) a: f32 };
   o.a = (0.35 + min(length(q.v) * 1.5, 1.5)) * smoothstep(0.0, 0.15, q.life) * smoothstep(1.0, 0.9, q.life) * pv(PT_AMOUNT);
   return o;
 }
-@fragment fn fs(in: VP) -> @location(0) vec4f { return vec4f(vec3f(in.a * 0.05), 1.0); }`;
+@fragment fn fs(in: VP) -> IO { return emit(in.a * 0.05, 2u); }`;
 const WGSL_RIBBON = `${BIND_SP}
 @group(0) @binding(2) var<uniform> hist: array<vec4f, 64>;
 fn hv(i: u32) -> f32 { return hist[min(i, 255u) / 4u][min(i, 255u) % 4u]; }
@@ -2254,7 +2281,7 @@ struct VR { @builtin(position) pos: vec4f, @location(0) a: f32 };
   let p = c0 + nr * h * pv(RB_AMP) + nr * side * pv(RB_WIDTH) / sys.res.y + focal();
   var o: VR; o.pos = vec4f(p.x / sys.aspect, p.y, 0.0, 1.0); o.a = pv(RB_AMOUNT) * (0.4 + 0.6 * abs(h)); return o;
 }
-@fragment fn fs(in: VR) -> @location(0) vec4f { return vec4f(vec3f(in.a * 0.6), 1.0); }`;
+@fragment fn fs(in: VR) -> IO { return emit(in.a * 0.6, 4u); }`;
 const WGSL_FIELD = `${BIND_SP}
 @group(0) @binding(2) var<uniform> stamps: array<vec4f, 32>;
 @group(0) @binding(3) var<uniform> hist: array<vec4f, 64>;
@@ -2314,10 +2341,10 @@ fn stampsVal(p: vec2f) -> f32 {
   }
   return acc * pv(ST_AMOUNT);
 }
-@fragment fn fs(in: VO) -> @location(0) vec4f {
+@fragment fn fs(in: VO) -> IO {
   let p = vec2f((in.uv.x * 2.0 - 1.0) * sys.aspect, 1.0 - in.uv.y * 2.0);
   let v = field(p, in.uv.y) * 0.6 + stampsVal(p);
-  return vec4f(vec3f(v), 1.0);
+  return emit(v, 6u);
 }`;
 const WGSL_SDF = `${BIND_SP}
 fn sdBox(p: vec3f, b: vec3f) -> f32 { let q = abs(p) - b; return length(max(q, vec3f(0.0))) + min(max(q.x, max(q.y, q.z)), 0.0); }
@@ -2393,7 +2420,7 @@ fn scene(p0: vec3f, zc: f32) -> f32 {
     col += pow(1.0 - abs(dot(n, -rd)), 4.0) * 1.2;   // nur Kanten/Glanz, keine Flächenhelligkeit (Feedback würde sie aufsummieren)
   }
   col *= exp(-t * 0.09) * pv(SD_AMOUNT);
-  return vec4f(vec3f(col), 1.0);
+  return vec4f(col * sys.tint[3].rgb, 1.0);
 }`;
 const WGSL_WARP = `${BIND_SP}
 @group(0) @binding(2) var samp: sampler;
@@ -2443,28 +2470,67 @@ fn ops(p: vec2f, uvy: f32) -> vec2f {
   col = col * cos(hA) + cross(k, col) * sin(hA) + k * dot(k, col) * (1.0 - cos(hA));
   let edge = smoothstep(0.0, 0.015, uv.x) * smoothstep(1.0, 0.985, uv.x) * smoothstep(0.0, 0.015, uv.y) * smoothstep(1.0, 0.985, uv.y);
   col = max(col * pv(FB_DECAY) * edge - vec3f(0.0025), vec3f(0.0));
-  col += textureSample(inj, samp, in.uv).rgb + textureSample(sdf, samp, in.uv).rgb;
+  col += textureSample(inj, samp, in.uv).rgb + textureSample(sdf, samp, in.uv).rgb * (1.0 - sys.tint[3].w);
   col = col / (1.0 + col * 0.06);   // weiche Begrenzung: Feedback läuft nicht in Weiss
   return vec4f(col, 1.0);
 }`;
+// Bloom als Mip-Kette (P2.10): Down 13-Tap (erste Stufe mit weicher Schwelle + Karis-Mittel gegen Glühwürmchen), Up mit Tent-Filter, additiv.
 const WGSL_BLOOM = `${BIND_SP}
 @group(0) @binding(2) var samp: sampler;
 @group(0) @binding(3) var src: texture_2d<f32>;
-@fragment fn fs(in: VO) -> @location(0) vec4f {
-  let px = 4.0 / sys.res; var acc = vec3f(0.0); var w = 0.0;
-  for (var k = 0; k < 16; k++) {
-    let a = f32(k) * 2.39996; let rr = sqrt(f32(k) + 0.5) / 4.0;
-    let o = vec2f(cos(a), sin(a)) * rr * 3.0 * px;
-    let c = textureSample(src, samp, in.uv + o).rgb; let ww = 1.0 - rr * 0.7;
-    acc += max(c - vec3f(max(0.3, 0.75 - 0.1 * pv(CO_BLOOM))), vec3f(0.0)) * ww; w += ww;
+@group(0) @binding(4) var dryT: texture_2d<f32>;
+@group(0) @binding(5) var sdfT: texture_2d<f32>;
+fn sceneAt(uv: vec2f) -> vec3f { return textureSampleLevel(src, samp, uv, 0.0).rgb + textureSampleLevel(dryT, samp, uv, 0.0).rgb + textureSampleLevel(sdfT, samp, uv, 0.0).rgb * sys.tint[3].w; }
+fn lumaW(c: vec3f) -> f32 { return 1.0 / (1.0 + max(c.r, max(c.g, c.b))); }
+fn thr(c: vec3f) -> vec3f {
+  let t = max(0.3, 0.75 - 0.1 * pv(CO_BLOOM)); let k = t * 0.5;   // weiches Knie
+  let br = max(c.r, max(c.g, c.b)); var rq = clamp(br - t + k, 0.0, 2.0 * k); rq = rq * rq / (4.0 * k + 1e-5);
+  return c * max(rq, br - t) / max(br, 1e-5);
+}
+@fragment fn fsDown0(in: VO) -> @location(0) vec4f {
+  let px = 1.0 / vec2f(textureDimensions(src));
+  // 4 Blöcke à 4 Taps, je Block Karis-gewichtet (1 / (1 + Helligkeit))
+  var acc = vec3f(0.0); var wsum = 0.0;
+  for (var j = 0; j < 4; j++) {
+    let o = vec2f(f32(j % 2) * 2.0 - 1.0, f32(j / 2) * 2.0 - 1.0) * px;
+    let c = (sceneAt(in.uv + o) + sceneAt(in.uv + o + vec2f(px.x, 0.0)) + sceneAt(in.uv + o + vec2f(0.0, px.y)) + sceneAt(in.uv + o + px)) * 0.25;
+    let w = lumaW(c); acc += thr(c) * w; wsum += w;
   }
-  return vec4f(acc / w, 1.0);
+  return vec4f(acc / wsum, 1.0);
+}
+@fragment fn fsDown(in: VO) -> @location(0) vec4f {
+  _ = sys.frame; _ = pv(0u);   // gleiches Bind-Layout wie die anderen Pässe
+  let px = 1.0 / vec2f(textureDimensions(src)); let uv = in.uv;
+  let A = textureSampleLevel(src, samp, uv + px * vec2f(-2.0, -2.0), 0.0).rgb; let B = textureSampleLevel(src, samp, uv + px * vec2f(0.0, -2.0), 0.0).rgb;
+  let C = textureSampleLevel(src, samp, uv + px * vec2f(2.0, -2.0), 0.0).rgb; let D = textureSampleLevel(src, samp, uv + px * vec2f(-1.0, -1.0), 0.0).rgb;
+  let E = textureSampleLevel(src, samp, uv + px * vec2f(1.0, -1.0), 0.0).rgb; let F = textureSampleLevel(src, samp, uv + px * vec2f(-2.0, 0.0), 0.0).rgb;
+  let G = textureSampleLevel(src, samp, uv, 0.0).rgb; let H = textureSampleLevel(src, samp, uv + px * vec2f(2.0, 0.0), 0.0).rgb;
+  let I = textureSampleLevel(src, samp, uv + px * vec2f(-1.0, 1.0), 0.0).rgb; let J = textureSampleLevel(src, samp, uv + px * vec2f(1.0, 1.0), 0.0).rgb;
+  let K = textureSampleLevel(src, samp, uv + px * vec2f(-2.0, 2.0), 0.0).rgb; let L = textureSampleLevel(src, samp, uv + px * vec2f(0.0, 2.0), 0.0).rgb;
+  let M = textureSampleLevel(src, samp, uv + px * vec2f(2.0, 2.0), 0.0).rgb;
+  let c = (D + E + I + J) * 0.125 + (A + B + G + F) * 0.03125 + (B + C + H + G) * 0.03125 + (F + G + L + K) * 0.03125 + (G + H + M + L) * 0.03125;
+  return vec4f(c, 1.0);
+}
+@fragment fn fsUp(in: VO) -> @location(0) vec4f {
+  _ = sys.frame; _ = pv(0u);
+  let px = 1.0 / vec2f(textureDimensions(src)); let uv = in.uv;
+  var c = textureSampleLevel(src, samp, uv, 0.0).rgb * 4.0;
+  c += (textureSampleLevel(src, samp, uv + vec2f(px.x, 0.0), 0.0).rgb + textureSampleLevel(src, samp, uv - vec2f(px.x, 0.0), 0.0).rgb
+      + textureSampleLevel(src, samp, uv + vec2f(0.0, px.y), 0.0).rgb + textureSampleLevel(src, samp, uv - vec2f(0.0, px.y), 0.0).rgb) * 2.0;
+  c += textureSampleLevel(src, samp, uv + px, 0.0).rgb + textureSampleLevel(src, samp, uv - px, 0.0).rgb
+     + textureSampleLevel(src, samp, uv + vec2f(px.x, -px.y), 0.0).rgb + textureSampleLevel(src, samp, uv + vec2f(-px.x, px.y), 0.0).rgb;
+  return vec4f(c / 16.0 * 0.6, 1.0);
 }`;
 const WGSL_COMP = `${BIND_SP}
 @group(0) @binding(2) var samp: sampler;
 @group(0) @binding(3) var fb: texture_2d<f32>;
 @group(0) @binding(4) var bloom: texture_2d<f32>;
 @group(0) @binding(5) var pal: texture_2d<f32>;
+@group(0) @binding(6) var dryT: texture_2d<f32>;
+@group(0) @binding(7) var sdfT: texture_2d<f32>;
+fn scene(uv: vec2f) -> vec3f { return textureSample(fb, samp, uv).rgb + textureSample(dryT, samp, uv).rgb + textureSample(sdfT, samp, uv).rgb * sys.tint[3].w; }
+// Interleaved Gradient Noise (Jimenez) als Dither – annähernd blaues Rauschen ohne Textur
+fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.06711056, 0.00583715)))); }
 @fragment fn fs(in: VO) -> @location(0) vec4f {
   var uv = in.uv;
   let fr = sys.frame;
@@ -2474,17 +2540,33 @@ const WGSL_COMP = `${BIND_SP}
   let band = floor(uv.y * 18.0) + floor(sys.time * 30.0) * 5.0;
   uv.x += step(0.65, hash11(band)) * (hash11(band + 1.0) - 0.5) * 0.12 * pv(CO_SLICE);
   let d = uv - 0.5; let ca = pv(CO_CHROMA);
-  let c = vec3f(textureSample(fb, samp, uv + d * ca * 4.0).r, textureSample(fb, samp, uv).g, textureSample(fb, samp, uv - d * ca * 4.0).b);
+  let c = vec3f(scene(uv + d * ca * 4.0).r, scene(uv).g, scene(uv - d * ca * 4.0).b);
   let b = textureSample(bloom, samp, uv).rgb;
-  let lin = c + b * pv(CO_BLOOM);
-  var lum = dot(lin, vec3f(0.2126, 0.7152, 0.0722)) * (1.0 - pv(CO_FLICKER) * hash11(fr * 0.37));
+  let lin = c + b * pv(CO_BLOOM) * 0.45;
+  let fl = 1.0 - pv(CO_FLICKER) * hash11(fr * 0.37);
+  var lum = dot(lin, vec3f(0.2126, 0.7152, 0.0722)) * fl;
   // Master-Intensity hebt nur, was da ist: Luminanz 0 bleibt 0 → Hintergrund bleibt tiefschwarz
-  var l = 1.0 - exp(-lum * pv(CO_EXPOSURE) * sys.n1);
+  let ex = pv(CO_EXPOSURE) * sys.n1;
+  var l = 1.0 - exp(-lum * ex);
   l = clamp((l - 0.5) * pv(CO_CONTRAST) + 0.5, 0.0, 1.0) * step(0.0005, lum);
-  l = mix(l, 1.0 - l, pv(CO_INVERT));
-  l = clamp(l + pv(CO_FLASH) * 0.5, 0.0, 1.0);
-  let row = (round(pv(CO_PALETTE)) + 0.5) / 8.0;
-  var col = textureSample(pal, samp, vec2f(clamp(l + pv(CO_PALSHIFT) * l, 0.0, 1.0), row)).rgb;
+  let row = (round(pv(CO_PALETTE)) + 0.5) / 16.0;
+  // Weg A (Mono, wie bis P2.9): Luminanz → Gradient-Map der Palette
+  var lm = mix(l, 1.0 - l, pv(CO_INVERT));
+  lm = clamp(lm + pv(CO_FLASH) * 0.5, 0.0, 1.0);
+  let monoCol = textureSample(pal, samp, vec2f(clamp(lm + pv(CO_PALSHIFT) * lm, 0.0, 1.0), row)).rgb;
+  // Weg B (Farbe, P2.10): Farbton aus den Ebenen (Luminanz-normiert), Helligkeit exakt wie die Gradient-Map der Palette
+  // → gleiche Belichtung wie Weg A, aber jede Ebene behält ihre Farbe; Lichter laufen weich in Weiss statt im Farbton zu kippen
+  let chrom = lin / max(lum, 1e-5);
+  let lmLin = pow(dot(monoCol, vec3f(0.2126, 0.7152, 0.0722)), 2.2);
+  var cl = chrom * lmLin;
+  let pk = max(cl.r, max(cl.g, cl.b));
+  cl = mix(cl, vec3f(lmLin), smoothstep(0.55, 1.4, pk));
+  cl = cl / max(1.0, max(cl.r, max(cl.g, cl.b)));
+  var cc = pow(max(cl, vec3f(0.0)), vec3f(1.0 / 2.2));
+  let gq = dot(cc, vec3f(0.2126, 0.7152, 0.0722));
+  cc = clamp(mix(vec3f(gq), cc, pv(CO_SAT)), vec3f(0.0), vec3f(1.0));
+  cc = mix(cc, monoCol, step(lum, 0.0005) * pv(CO_INVERT));            // invertierter Hintergrund: Palettenfarbe
+  var col = mix(cc, monoCol, pv(CO_MONO));
   // Halation: warmer Rand um helle Stellen (Film)
   col += vec3f(1.0, 0.28, 0.16) * dot(b, vec3f(0.33)) * pv(CO_HALATION) * sys.n1;
   let dv = d * vec2f(sys.aspect, 1.0);
@@ -2494,8 +2576,10 @@ const WGSL_COMP = `${BIND_SP}
   let dust = step(0.9993, hash21(floor(in.pos.xy * 0.5) + fr * vec2f(0.13, 0.71))) + step(0.9985, hash11(floor(in.pos.x * 0.5) + floor(sys.time * 12.0) * 31.0)) * 0.5;
   col += vec3f(dust * pv(CO_DUST) * 0.6);
   // Grain nur auf Bildinhalt (schwarz bleibt schwarz)
-  let g = (hash21(in.pos.xy + fract(sys.time * 7.0) * vec2f(113.0, 71.0)) - 0.5) * pv(CO_GRAIN);
-  col += vec3f(g) * smoothstep(0.0, 0.12, l);
+  let gr = (hash21(in.pos.xy + fract(sys.time * 7.0) * vec2f(113.0, 71.0)) - 0.5) * pv(CO_GRAIN);
+  col += vec3f(gr) * smoothstep(0.0, 0.12, l);
+  // Dither ±½ LSB gegen Banding, nur wo Bild ist
+  col += (ign(in.pos.xy + fract(fr * 0.618) * 113.0) - 0.5) / 255.0 * sys.pad * step(0.0005, lum);
   return vec4f(max(col, vec3f(0.0)), 1.0);
 }`;
 
@@ -2934,18 +3018,21 @@ fn gen(s: u32, p: vec2f, uv: vec2f) -> f32 {
     default: { return gCipher(s, p); }
   }
 }
-@fragment fn fs(in: VO) -> @location(0) vec4f {
+@fragment fn fs(in: VO) -> IO {
   let p = vec2f((in.uv.x * 2.0 - 1.0) * sys.aspect, 1.0 - in.uv.y * 2.0);
   var a = 0.0; var b = 0.0;
   if (gp(0u, 0u) > 0.001) { a = gen(0u, p, in.uv) * gp(0u, 0u); }
   if (gp(1u, 0u) > 0.001) { b = gen(1u, p, in.uv) * gp(1u, 0u); }
   // Mischung der Slots: 0 addieren · 1 Slot 2 ist Maske für Slot 1 · 2 Differenz · 3 Slot 2 stanzt Slot 1 aus
+  // P2.10: jeder Slot in seiner eigenen Farbe (Tint), Trocken-Anteil je Slot
+  let ta = sys.tint[0].rgb; let tb = sys.tint[1].rgb;
   let m = u32(round(pv(GL_BLEND)));
-  var c = a + b;
-  if (m == 1u) { c = a * smoothstep(0.03, 0.35, b) * 1.4 + b * 0.06; }
-  else if (m == 2u) { c = abs(a - b) * 1.2; }
-  else if (m == 3u) { c = a * (1.0 - smoothstep(0.03, 0.3, b)) + b * 0.12; }
-  return vec4f(vec3f(c * 0.6), 1.0);
+  var ca = a * ta; var cb = b * tb;
+  if (m == 1u) { ca = a * smoothstep(0.03, 0.35, b) * 1.4 * ta; cb = b * 0.06 * tb; }
+  else if (m == 2u) { ca = abs(a * ta - b * tb) * 1.2; cb = vec3f(0.0); }
+  else if (m == 3u) { ca = a * (1.0 - smoothstep(0.03, 0.3, b)) * ta; cb = b * 0.12 * tb; }
+  let wa = sys.tint[0].w; let wb = sys.tint[1].w;
+  var o: IO; o.fb = vec4f((ca * (1.0 - wa) + cb * (1.0 - wb)) * 0.6, 1.0); o.dry = vec4f((ca * wa + cb * wb) * 0.6, 1.0); return o;
 }`;
 
 // Reaction-Diffusion-Schritt (Gray-Scott). Gespeichert: r = 1 − A (damit «gelöscht» = A 1), g = B.
@@ -3004,14 +3091,16 @@ struct VW { @builtin(position) pos: vec4f, @location(0) a: f32, @location(1) e: 
   let speedPx = len * sys.res.y * 0.5;
   o.a = pv(WV_AMOUNT) * (1.0 - 0.75 * k / cps) * clamp(2.5 / max(speedPx, 0.5), 0.12, 1.0); o.e = y; return o;
 }
-@fragment fn fs(in: VW) -> @location(0) vec4f { let g = pow(max(0.0, 1.0 - abs(in.e)), 1.5); return vec4f(vec3f(in.a * g * 0.3), 1.0); }`;
+@fragment fn fs(in: VW) -> IO { let g = pow(max(0.0, 1.0 - abs(in.e)), 1.5); return emit(in.a * g * 0.3, 5u); }`;
 
 class Engine {
   async init(canvas, nParticles) {
     if (!navigator.gpu) throw new Error('WebGPU nicht verfügbar (navigator.gpu fehlt)');
     const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
     if (!adapter) throw new Error('Kein WebGPU-Adapter');
-    const dev = this.dev = await adapter.requestDevice();
+    // P2.10: GPU-Zeitmessung pro Pass, wenn der Browser timestamp-query anbietet
+    this.hasTs = adapter.features.has('timestamp-query');
+    const dev = this.dev = await adapter.requestDevice({ requiredFeatures: this.hasTs ? ['timestamp-query'] : [] });
     dev.lost.then(i => console.warn('GPU-Device verloren:', i.message));
     this.canvas = canvas; this.ctx = canvas.getContext('webgpu'); this.format = navigator.gpu.getPreferredCanvasFormat();
     this.ctx.configure({ device: dev, format: this.format, alphaMode: 'opaque' });
@@ -3022,27 +3111,31 @@ class Engine {
       if (err.length) throw new Error(`WGSL ${name}: ` + err.map(e => `${e.lineNum}:${e.linePos} ${e.message}`).join(' | '));
       return m;
     };
-    const [mC, mP, mR, mS, mW, mB, mO, mF, mG, mRd, mWv] = await Promise.all([['compute', WGSL_COMPUTE], ['points', WGSL_POINTS], ['ribbon', WGSL_RIBBON], ['sdf', WGSL_SDF], ['warp', WGSL_WARP], ['bloom', WGSL_BLOOM], ['comp', WGSL_COMP], ['field', WGSL_FIELD], ['gen', WGSL_GEN], ['rd', WGSL_RD], ['wave', WGSL_WAVE]].map(([n, c]) => mk(n, c)));
+    const [mC, mP, mR, mS, mW, mB, mO, mF, mG, mRd, mWv] = await Promise.all([['compute', WGSL_COMPUTE], ['points', WGSL_POINTS], ['ribbon', WGSL_RIBBON], ['sdf', WGSL_SDF], ['warp', WGSL_WARP], ['bloom', WGSL_BLOOM], ['composite', WGSL_COMP], ['field', WGSL_FIELD], ['gen', WGSL_GEN], ['rd', WGSL_RD], ['wave', WGSL_WAVE]].map(([n, c]) => mk(n, c)));
     const add = { color: { srcFactor: 'one', dstFactor: 'one', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one', operation: 'add' } };
     const F16 = 'rgba16float';
     const rp = (m, fs, fmt, vs = 'vsFull', topo = 'triangle-list', blend) => dev.createRenderPipeline({ layout: 'auto', vertex: { module: m, entryPoint: vs },
       fragment: { module: m, entryPoint: fs, targets: [{ format: fmt, blend }] }, primitive: { topology: topo } });
+    // Inject-Ebenen schreiben in zwei Ziele: Feedback (0) und trocken (1)
+    const rp2 = (m, vs, topo) => dev.createRenderPipeline({ layout: 'auto', vertex: { module: m, entryPoint: vs },
+      fragment: { module: m, entryPoint: 'fs', targets: [{ format: F16, blend: add }, { format: F16, blend: add }] }, primitive: { topology: topo } });
     this.pCompute = dev.createComputePipeline({ layout: 'auto', compute: { module: mC, entryPoint: 'main' } });
-    this.pPoints = rp(mP, 'fs', F16, 'vs', 'point-list', add);
-    this.pRibbon = rp(mR, 'fs', F16, 'vs', 'triangle-strip', add);
-    this.pField = rp(mF, 'fs', F16, 'vsFull', 'triangle-list', add);
-    this.pGen = rp(mG, 'fs', F16, 'vsFull', 'triangle-list', add);
-    this.pWave = rp(mWv, 'fs', F16, 'vs', 'triangle-list', add);
+    this.pPoints = rp2(mP, 'vs', 'point-list');
+    this.pRibbon = rp2(mR, 'vs', 'triangle-strip');
+    this.pField = rp2(mF, 'vsFull', 'triangle-list');
+    this.pGen = rp2(mG, 'vsFull', 'triangle-list');
+    this.pWave = rp2(mWv, 'vs', 'triangle-list');
     this.waveBuf = dev.createBuffer({ size: 2048 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     this.pRd = rp(mRd, 'fs', F16);
-    this.pSdf = rp(mS, 'fs', F16); this.pWarp = rp(mW, 'fs', F16); this.pBloom = rp(mB, 'fs', F16); this.pComp = rp(mO, 'fs', this.format);
+    this.pSdf = rp(mS, 'fs', F16); this.pWarp = rp(mW, 'fs', F16); this.pComp = rp(mO, 'fs', this.format);
+    this.pDown0 = rp(mB, 'fsDown0', F16); this.pDown = rp(mB, 'fsDown', F16); this.pUp = rp(mB, 'fsUp', F16, 'vsFull', 'triangle-list', add);
     // Probe: dasselbe Composite in 64×36 rgba8 → Readback für Qualitätscheck (Randomizer, Editor)
     this.pProbe = rp(mO, 'fs', 'rgba8unorm');
     this.probeTex = dev.createTexture({ size: [64, 36], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
     this.probeBuf = dev.createBuffer({ size: 256 * 36, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
     this.probeReq = null; this.probeBusy = false; this.probePrev = null;
     const U = GPUBufferUsage;
-    this.sysBuf = dev.createBuffer({ size: 112, usage: U.UNIFORM | U.COPY_DST });
+    this.sysBuf = dev.createBuffer({ size: 240, usage: U.UNIFORM | U.COPY_DST });
     // Audio-Verlauf: 256 Spalten (30/s ≈ 8.5 s) × 8 Zeilen, rgba8, in U wiederholend gelesen (Ringpuffer)
     this.histTex = dev.createTexture({ size: [256, 8], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     this.sampR = dev.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'repeat', addressModeV: 'clamp-to-edge' });
@@ -3055,8 +3148,9 @@ class Engine {
     for (let i = 0; i < nParticles; i++) { init[i * 8] = (Math.random() - 0.5) * 2; init[i * 8 + 1] = (Math.random() - 0.5) * 2; init[i * 8 + 4] = Math.random(); init[i * 8 + 5] = (i + Math.random()) / nParticles; }
     dev.queue.writeBuffer(this.partBuf, 0, init);
     this.samp = dev.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
-    // Paletten-Textur: 256 × 8
-    this.palTex = dev.createTexture({ size: [256, 8], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+    // Paletten-Textur: 256 × 16 (P2.10: 16 Paletten), dazu die Farbstopps auf der CPU für die Ebenen-Farben (Tint)
+    this.palStops = [];
+    this.palTex = dev.createTexture({ size: [256, 16], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     PALETTES.forEach(([, st], row) => this.setPalette(row, st));
     const bg = (p, entries) => dev.createBindGroup({ layout: p.getBindGroupLayout(0), entries: entries.map((resource, binding) => ({ binding, resource })) });
     this.bg = bg; this.sp = [{ buffer: this.sysBuf }, { buffer: this.prmBuf }];
@@ -3066,7 +3160,15 @@ class Engine {
     this.bgWave = bg(this.pWave, [...this.sp, { buffer: this.waveBuf }]);
     this.bgSdf = bg(this.pSdf, this.sp);
     this.bgField = bg(this.pField, [...this.sp, { buffer: this.stampBuf }, { buffer: this.histBuf }]);
-    this.sys = new Float32Array(28); this.cur = 0; this.frameN = 0; this.camZ = 0; this.rdCur = 0;
+    this.sys = new Float32Array(60); this.cur = 0; this.frameN = 0; this.camZ = 0; this.rdCur = 0;
+    // GPU-Zeitmessung: Query-Set für bis zu 48 Pässe, Auslesen über einen Ring aus 3 Puffern (kein Warten auf die GPU)
+    this.gpuMs = {}; this.gpuTotal = 0; this.tsN = 0;
+    if (this.hasTs) {
+      this.qs = dev.createQuerySet({ type: 'timestamp', count: 96 });
+      this.qResolve = dev.createBuffer({ size: 96 * 8, usage: U.QUERY_RESOLVE | U.COPY_SRC });
+      this.qRead = [0, 1, 2].map(() => ({ buf: dev.createBuffer({ size: 96 * 8, usage: U.COPY_DST | U.MAP_READ }), busy: false }));
+      this.qIdx = 0;
+    }
   }
   // Palette (5 Farbstopps, #rrggbb) in Zeile row der Gradient-Map-Textur schreiben – live, ohne Neustart
   setPalette(row, stops) {
@@ -3075,7 +3177,18 @@ class Engine {
       const f = x / 255 * (stops.length - 1), i = Math.min(stops.length - 2, Math.floor(f)), k = f - i, a = hex(stops[i]), b = hex(stops[i + 1]);
       for (let c = 0; c < 3; c++) pd[x * 4 + c] = a[c] + (b[c] - a[c]) * k; pd[x * 4 + 3] = 255;
     }
+    this.palStops[row] = stops.map(hex);
     this.dev.queue.writeTexture({ texture: this.palTex, origin: [0, row] }, pd, { bytesPerRow: 1024 }, [256, 1]);
+  }
+  // Farbe einer Ebene: Position pos in der Palette row → linear RGB, auf Luminanz 1 normiert
+  // (so bleibt der Mono-Weg exakt wie bisher; im Farbweg bestimmt nur der Farbton, die Helligkeit kommt aus der Ebene)
+  tint(row, pos, out, o) {
+    const st = this.palStops[row] || this.palStops[0], f = Math.max(0, Math.min(1, pos)) * (st.length - 1);
+    const i = Math.min(st.length - 2, Math.floor(f)), k = f - i;
+    const lin = c => Math.pow((st[i][c] + (st[i + 1][c] - st[i][c]) * k) / 255, 2.2);
+    let r = lin(0), g = lin(1), b = lin(2); const L = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    if (L < 1e-4) { r = g = b = 1; } else { r /= L; g /= L; b /= L; }
+    out[o] = r; out[o + 1] = g; out[o + 2] = b;
   }
   // Bildmessung des nächsten Frames: { mean, coverage, clip, motion } (Luma 0..1 des fertigen Composites, 64×36)
   probe(timeoutMs = 1500) {
@@ -3084,21 +3197,27 @@ class Engine {
       this.probeReq = fin; setTimeout(() => { if (this.probeReq === fin) this.probeReq = null; fin(null); }, timeoutMs);   // kein Frame (Tab im Hintergrund) → null statt Hänger
     });
   }
+  resetTiming() { this.gpuMs = {}; this.gpuTotal = 0; this.tsN = 0; }
+  timing() { return this.hasTs && this.tsN ? { total: this.gpuTotal, passes: { ...this.gpuMs }, n: this.tsN } : null; }
   resize(w, h) {
     w = Math.max(16, w | 0); h = Math.max(16, h | 0);
     if (this.w === w && this.h === h) return;
     this.w = w; this.h = h; this.canvas.width = w; this.canvas.height = h;
     const T = GPUTextureUsage, mkT = (tw, th) => this.dev.createTexture({ size: [Math.max(1, tw | 0), Math.max(1, th | 0)], format: 'rgba16float', usage: T.RENDER_ATTACHMENT | T.TEXTURE_BINDING | T.COPY_SRC });
-    [...(this.fb || []), ...(this.rd || []), this.inj, this.sdf, this.bloom].forEach(t => t && t.destroy());
-    this.fb = [mkT(w, h), mkT(w, h)]; this.inj = mkT(w, h); this.sdf = mkT(w / 2, h / 2); this.bloom = mkT(w / 4, h / 4);
+    [...(this.fb || []), ...(this.rd || []), ...(this.bl || []), this.inj, this.dry, this.sdf].forEach(t => t && t.destroy());
+    this.fb = [mkT(w, h), mkT(w, h)]; this.inj = mkT(w, h); this.dry = mkT(w, h); this.sdf = mkT(w / 2, h / 2);
     this.rd = [mkT(w / 2, h / 2), mkT(w / 2, h / 2)];
+    // Bloom-Mip-Kette: ½, ¼, … (CONFIG.engine.bloomLevels Stufen, mind. 2 px)
+    this.bl = []; for (let k = 1; k <= (CONFIG.engine.bloomLevels || 6); k++) { const bw = w >> k, bh = h >> k; if (bw < 2 || bh < 2) break; this.bl.push(mkT(bw, bh)); }
     const v = t => t.createView();
     this.bgRd = this.rd.map(t => this.bg(this.pRd, [...this.sp, this.samp, v(t)]));
     this.bgGen = this.rd.map(t => this.bg(this.pGen, [...this.sp, this.sampR, v(this.histTex), v(t)]));
     this.bgWarp = this.fb.map(t => this.bg(this.pWarp, [...this.sp, this.samp, v(t), v(this.inj), v(this.sdf)]));
-    this.bgBloom = this.fb.map(t => this.bg(this.pBloom, [...this.sp, this.samp, v(t)]));
-    this.bgComp = this.fb.map(t => this.bg(this.pComp, [...this.sp, this.samp, v(t), v(this.bloom), v(this.palTex)]));
-    this.bgProbe = this.fb.map(t => this.bg(this.pProbe, [...this.sp, this.samp, v(t), v(this.bloom), v(this.palTex)]));   // eigenes Layout (layout: 'auto')
+    this.bgDown0 = this.fb.map(t => this.bg(this.pDown0, [...this.sp, this.samp, v(t), v(this.dry), v(this.sdf)]));
+    this.bgDown = this.bl.map((t, k) => k ? this.bg(this.pDown, [...this.sp, this.samp, v(this.bl[k - 1])]) : null);
+    this.bgUp = this.bl.map((t, k) => k < this.bl.length - 1 ? this.bg(this.pUp, [...this.sp, this.samp, v(this.bl[k + 1])]) : null);
+    this.bgComp = this.fb.map(t => this.bg(this.pComp, [...this.sp, this.samp, v(t), v(this.bl[0]), v(this.palTex), v(this.dry), v(this.sdf)]));
+    this.bgProbe = this.fb.map(t => this.bg(this.pProbe, [...this.sp, this.samp, v(t), v(this.bl[0]), v(this.palTex), v(this.dry), v(this.sdf)]));   // eigenes Layout (layout: 'auto')
   }
   frame(params, t, dt, hist, stamps, ex) {
     const dev = this.dev, s = this.sys, q = dev.queue;
@@ -3108,40 +3227,63 @@ class Engine {
     s[12] = ex.ek || 0; s[13] = ex.es || 0; s[14] = ex.eh || 0; s[15] = ex.ck || 0; s[16] = ex.cs || 0; s[17] = ex.ch || 0;
     s[18] = ex.head || 0; s[19] = ex.tk ?? 9; s[20] = ex.ts ?? 9; s[21] = ex.rph || 0; s[22] = ex.bdur || 1.38; s[23] = ex.lfo ?? 0.5;
     s[24] = (ex.ck || 0) !== this.lastCk ? 1 : 0; s[25] = (ex.cs || 0) !== this.lastCs ? 1 : 0; this.lastCk = ex.ck || 0; this.lastCs = ex.cs || 0;
+    s[27] = CONFIG.engine.dither ? 1 : 0;
+    // Ebenen-Farben + Trocken-Anteile (P2.10)
+    const row = Math.max(0, Math.min(15, Math.round(params[PI['co.palette']])));
+    ['g1', 'g2', 'pt', 'sd', 'rb', 'wv', 'fd'].forEach((k, i) => { const o = 28 + i * 4; this.tint(row, params[PI[k + '.tint']], s, o); s[o + 3] = params[PI[k + '.dry']]; });
+    this.tint(row, 0.8, s, 56); s[59] = 1;
+    // Zeitmessung: jeder Pass bekommt ein Paar Zeitstempel, sofern Platz im Query-Set ist
+    const ts = this.hasTs && this.qRead && this.qRead[this.qIdx] && !this.qRead[this.qIdx].busy, labels = [];
+    const tw = label => { if (!ts || labels.length >= 48) return undefined; labels.push(label); const k = labels.length - 1; return { querySet: this.qs, beginningOfPassWriteIndex: 2 * k, endOfPassWriteIndex: 2 * k + 1 }; };
     q.writeBuffer(this.sysBuf, 0, s); q.writeBuffer(this.prmBuf, 0, params); q.writeBuffer(this.histBuf, 0, hist); q.writeBuffer(this.stampBuf, 0, stamps);
     if (ex.histTex) q.writeTexture({ texture: this.histTex }, ex.histTex, { bytesPerRow: 1024 }, [256, 8]);
     if (ex.wave) q.writeBuffer(this.waveBuf, 0, ex.wave);
     const enc = dev.createCommandEncoder();
-    const pass = (view, load = 'clear') => enc.beginRenderPass({ colorAttachments: [{ view, loadOp: load, clearValue: [0, 0, 0, 1], storeOp: 'store' }] });
+    const pass = (view, load = 'clear', label = 'pass') => enc.beginRenderPass({ colorAttachments: [{ view, loadOp: load, clearValue: [0, 0, 0, 1], storeOp: 'store' }], timestampWrites: tw(label) });
     const ptOn = params[PI['pt.amount']] > 0.001, rbOn = params[PI['rb.amount']] > 0.001;
     const g1 = params[PI['g1.amount']] > 0.001, g2 = params[PI['g2.amount']] > 0.001;
-    if (ptOn) { const c = enc.beginComputePass(); c.setPipeline(this.pCompute); c.setBindGroup(0, this.bgCompute); c.dispatchWorkgroups(Math.ceil(this.N / 256)); c.end(); }
+    if (ptOn) { const c = enc.beginComputePass({ timestampWrites: tw('partikel') }); c.setPipeline(this.pCompute); c.setBindGroup(0, this.bgCompute); c.dispatchWorkgroups(Math.ceil(this.N / 256)); c.end(); }
     // Reaction-Diffusion nur, wenn ein Slot «Culture» zeigt: mehrere Schritte pro Frame (Ping-Pong, halbe Auflösung)
     const rdOn = (g1 && Math.round(params[PI['g1.type']]) === 9) || (g2 && Math.round(params[PI['g2.type']]) === 9);
     s[26] = rdOn && !this.rdWas ? 1 : 0; this.rdWas = rdOn; if (s[26]) q.writeBuffer(this.sysBuf, 0, s);   // Kultur beim Einschalten neu impfen
     if (rdOn) for (let k = 0; k < 6; k++) {
-      const a = this.rdCur, b = 1 - a; const rp2 = pass(this.rd[b].createView()); rp2.setPipeline(this.pRd); rp2.setBindGroup(0, this.bgRd[a]); rp2.draw(3); rp2.end(); this.rdCur = b;
+      const a = this.rdCur, b = 1 - a; const r2 = pass(this.rd[b].createView(), 'clear', 'culture'); r2.setPipeline(this.pRd); r2.setBindGroup(0, this.bgRd[a]); r2.draw(3); r2.end(); this.rdCur = b;
     }
-    let p = pass(this.inj.createView());
+    let p = enc.beginRenderPass({ colorAttachments: [this.inj, this.dry].map(tx => ({ view: tx.createView(), loadOp: 'clear', clearValue: [0, 0, 0, 1], storeOp: 'store' })), timestampWrites: tw('ebenen') });
     if (g1 || g2) { p.setPipeline(this.pGen); p.setBindGroup(0, this.bgGen[this.rdCur]); p.draw(3); }
     if (ptOn) { p.setPipeline(this.pPoints); p.setBindGroup(0, this.bgPoints); p.draw(this.N); }
     if (rbOn) { p.setPipeline(this.pRibbon); p.setBindGroup(0, this.bgRibbon); p.draw(512); }
     if (params[PI['wv.amount']] > 0.001) { p.setPipeline(this.pWave); p.setBindGroup(0, this.bgWave); p.draw(6, 1023 * Math.max(1, Math.round(params[PI['wv.copies']]))); }
     if (params[PI['fd.amount']] > 0.001 || params[PI['st.amount']] > 0.001) { p.setPipeline(this.pField); p.setBindGroup(0, this.bgField); p.draw(3); }
     p.end();
-    p = pass(this.sdf.createView()); p.setPipeline(this.pSdf); p.setBindGroup(0, this.bgSdf); p.draw(3); p.end();
+    p = pass(this.sdf.createView(), 'clear', 'sdf'); if (params[PI['sd.amount']] > 0.001) { p.setPipeline(this.pSdf); p.setBindGroup(0, this.bgSdf); p.draw(3); } p.end();
     const src = this.cur, dst = 1 - src;
-    p = pass(this.fb[dst].createView()); p.setPipeline(this.pWarp); p.setBindGroup(0, this.bgWarp[src]); p.draw(3); p.end();
-    p = pass(this.bloom.createView()); p.setPipeline(this.pBloom); p.setBindGroup(0, this.bgBloom[dst]); p.draw(3); p.end();
-    p = pass(this.ctx.getCurrentTexture().createView()); p.setPipeline(this.pComp); p.setBindGroup(0, this.bgComp[dst]); p.draw(3); p.end();
+    p = pass(this.fb[dst].createView(), 'clear', 'feedback'); p.setPipeline(this.pWarp); p.setBindGroup(0, this.bgWarp[src]); p.draw(3); p.end();
+    // Bloom: runter (½ … 1/64), dann additiv wieder hoch
+    const nb = this.bl.length;
+    p = pass(this.bl[0].createView(), 'clear', 'bloom'); p.setPipeline(this.pDown0); p.setBindGroup(0, this.bgDown0[dst]); p.draw(3); p.end();
+    for (let k = 1; k < nb; k++) { p = pass(this.bl[k].createView(), 'clear', 'bloom'); p.setPipeline(this.pDown); p.setBindGroup(0, this.bgDown[k]); p.draw(3); p.end(); }
+    for (let k = nb - 2; k >= 0; k--) { p = pass(this.bl[k].createView(), 'load', 'bloom'); p.setPipeline(this.pUp); p.setBindGroup(0, this.bgUp[k]); p.draw(3); p.end(); }
+    p = pass(this.ctx.getCurrentTexture().createView(), 'clear', 'composite'); p.setPipeline(this.pComp); p.setBindGroup(0, this.bgComp[dst]); p.draw(3); p.end();
     let probing = null;
     if (this.probeReq && !this.probeBusy) {
       probing = this.probeReq; this.probeReq = null; this.probeBusy = true;
-      p = pass(this.probeTex.createView()); p.setPipeline(this.pProbe); p.setBindGroup(0, this.bgProbe[dst]); p.draw(3); p.end();
+      p = pass(this.probeTex.createView(), 'clear', 'probe'); p.setPipeline(this.pProbe); p.setBindGroup(0, this.bgProbe[dst]); p.draw(3); p.end();
       enc.copyTextureToBuffer({ texture: this.probeTex }, { buffer: this.probeBuf, bytesPerRow: 256 }, [64, 36]);
     }
+    let rb = null;
+    if (labels.length) { rb = this.qRead[this.qIdx]; enc.resolveQuerySet(this.qs, 0, labels.length * 2, this.qResolve, 0); enc.copyBufferToBuffer(this.qResolve, 0, rb.buf, 0, labels.length * 16); rb.busy = true; this.qIdx = (this.qIdx + 1) % 3; }
     q.submit([enc.finish()]);
     this.cur = dst;
+    if (rb) rb.buf.mapAsync(GPUMapMode.READ).then(() => {
+      const a = new BigInt64Array(rb.buf.getMappedRange(0, labels.length * 16)), per = {}; let tot = 0;
+      for (let k = 0; k < labels.length; k++) { const ms = Number(a[2 * k + 1] - a[2 * k]) / 1e6; if (ms >= 0 && ms < 1000) { per[labels[k]] = (per[labels[k]] || 0) + ms; tot += ms; } }
+      rb.buf.unmap(); rb.busy = false;
+      const al = this.tsN < 10 ? 1 / (this.tsN + 1) : 0.08; this.tsN++;
+      for (const k in per) this.gpuMs[k] = (this.gpuMs[k] ?? per[k]) + al * (per[k] - (this.gpuMs[k] ?? per[k]));
+      for (const k in this.gpuMs) if (per[k] === undefined) this.gpuMs[k] *= 1 - al;
+      this.gpuTotal += al * (tot - this.gpuTotal);
+    }).catch(() => { rb.busy = false; });
     if (probing) this.probeBuf.mapAsync(GPUMapMode.READ).then(() => {
       const a = new Uint8Array(this.probeBuf.getMappedRange()), L = new Float32Array(64 * 36);
       let sum = 0, cov = 0, clip = 0, mot = 0;
@@ -3187,10 +3329,12 @@ class Overlay {
     const row = (x, y, label, value, col = INK) => { txt(x, y, label, DIM); txt(x + 78, y, value, col); };
 
     // ---------- Panel links: Status, Pattern, Visual ----------
-    const L = 8, T = 8, PW = Math.min(470, w - 16); panel(L, T, PW, 368);
+    const L = 8, T = 8, PW = Math.min(470, w - 16); panel(L, T, PW, 384);
     let y = T + 8; const x = L + 10;
     txt(x, y, 'QZB VISUAL ENGINE · P2.9', DIM, 11); y += 20;
     row(x, y, 'QUELLE', `${s.src} · ${s.engine} · ${Math.round(s.fps)} fps`); y += 16;
+    { const gp = s.gpu, top = gp ? Object.entries(gp.passes).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(' · ') : 'keine GPU-Zeitmessung';
+      row(x, y, 'GPU', `${gp ? gp.total.toFixed(1) + ' ms · ' : ''}${Math.round((s.scale || 1) * 100)} % Aufl. · ${top}`, gp && gp.total > CONFIG.engine.adaptive.targetMs ? ACC : INK); y += 16; }
     row(x, y, 'TEMPO', `${ck.bpm.toFixed(2)} BPM · ${ck.locked ? 'eingerastet' : 'sucht …'}${ck.halftime ? ' · HALFTIME' : ''}`, ck.locked ? INK : ACC); y += 16;
     { const fresh = an.gramJumpT !== undefined && now - an.gramJumpT < 4; row(x, y, 'RASTER', `Takt ${ck.barIndex} · Phrase ${ck.phraseBar + 1}/${an.cfg.structure.phraseBars} · Fehler ${(an.phaseErr * 1000).toFixed(1)} ms${fresh ? ' · NEU' : ''}`, fresh ? ACC : undefined); y += 16; }
     { const g = an.gramRes; row(x, y, 'DIE 1', !g ? 'sammelt Takte …' : `${g.ok ? 'sicher' : 'unsicher'} · Abstand ${g.margin.toFixed(2)} · K ${Math.round(g.H[0].kOcc * 100)} % · S ${Math.round(g.H[0].sOcc * 100)} %`, g && g.ok ? undefined : DIM); y += 16; }
@@ -3241,7 +3385,7 @@ class Overlay {
     const B = [['Sub', '30–60 Hz', c.bands[0], ACC], ['Kick-Körper', '50–100 Hz', c.bands[1]], ['Kick-Click', '2–5 kHz', c.bands[2]], ['Snare-Körper', '180–250 Hz', c.bands[3]],
       ['Snare-Crack', '3–8 kHz', c.bands[4]], ['Mids', '100–800 Hz', c.bands[5]], ['Hats', '8–16 kHz', c.bands[6]], ['Bass-Bewegung', '0.4–1.6 kHz', c.harm],
       ['Bass-LFO', c.bassLfoOk ? 'im Raster' : 'roh', c.bassLfo], ['Gesamtpegel', 'RMS', c.rms], ['Stereobreite', 'Seite/Mitte', c.width]];
-    const narrow = w < 820, RW = 300, rx = narrow ? L : w - RW - 8, ry = narrow ? T + 376 : T, RH = 22 + B.length * 17;
+    const narrow = w < 820, RW = 300, rx = narrow ? L : w - RW - 8, ry = narrow ? T + 392 : T, RH = 22 + B.length * 17;
     if (!this.hideRight && (!narrow || h > 900)) {
       panel(rx, ry, RW, RH); txt(rx + 10, ry + 8, 'PEGEL PRO BAND (relativ zum laufenden Maximum)', DIM, 10);
       B.forEach(([n, f, v, col], i) => {
@@ -3321,7 +3465,10 @@ const LABELS = {
   'co.exposure': 'Belichtung', 'co.palette': 'Palette', 'co.palShift': 'Palette verschieben', 'co.contrast': 'Kontrast', 'co.bloom': 'Bloom', 'co.chroma': 'Farbtrennung', 'co.grain': 'Grain',
   'co.vignette': 'Vignette', 'co.invert': 'Invertieren', 'co.flash': 'Flash', 'co.slice': 'Slice-Glitch', 'co.scan': 'Scanlines', 'co.weave': 'Gate-Weave', 'co.flicker': 'Flicker',
   'co.halation': 'Halation', 'co.jitter': 'Zeilen-Jitter', 'co.dust': 'Staub/Kratzer',
+  'co.mono': 'Mono (1 = Gradient-Map wie bisher, 0 = echte Farben)', 'co.sat': 'Sättigung (Farbweg)',
 };
+// P2.10: Farbe/Trocken-Anteil für jede Ebene
+for (const k of ['g1', 'g2', 'pt', 'sd', 'rb', 'wv', 'fd']) { LABELS[k + '.tint'] = 'Farbe (Position in der Palette)'; LABELS[k + '.dry'] = 'Trocken (am Feedback vorbei)'; }
 const STAMP_KEYS = [['kick', 'Kick'], ['snare', 'Snare'], ['hat', 'Hat'], ['stab', 'Mid-Stab'], ['bassNote', 'Bass-Note']];
 
 class PresetStore {
@@ -3603,8 +3750,20 @@ async function initGPU() {
 }
 const gpuReady = initGPU();
 
+// Adaptive Auflösung (P2.10): dynScale multipliziert renderScale, geregelt in adapt() nach GPU- bzw. Frame-Zeit
+let dynScale = 1, adaptT = 0, frameMs = 16.7;
+function adapt(dt) {
+  const A = CONFIG.engine.adaptive; frameMs += (dt * 1000 - frameMs) * 0.05;
+  if (!A || !A.on || !renderer) return;
+  adaptT += dt; if (adaptT < A.holdSec) return; adaptT = 0;
+  const g = renderer.timing(), ms = g ? g.total : frameMs;   // ohne timestamp-query: CPU-Frame-Zeit (vsync-begrenzt, also nur «zu langsam» erkennbar)
+  let ns = dynScale;
+  if (ms > A.targetMs * 1.1 && dynScale > A.min) ns = Math.max(A.min, dynScale - A.step);
+  else if (ms < A.targetMs * (g ? 0.6 : 0.8) && dynScale < A.max) ns = Math.min(A.max, dynScale + A.step);
+  if (ns !== dynScale) { dynScale = +ns.toFixed(2); resize(); if (renderer.resetTiming) renderer.resetTiming(); }
+}
 function resize() {
-  const dpr = Math.min(window.devicePixelRatio || 1, CONFIG.maxDpr) * CONFIG.engine.renderScale;
+  const dpr = Math.min(window.devicePixelRatio || 1, CONFIG.maxDpr) * CONFIG.engine.renderScale * dynScale;
   if (renderer) renderer.resize(innerWidth * dpr, innerHeight * dpr);
   overlay.resize(innerWidth, innerHeight, window.devicePixelRatio || 1);
 }
@@ -3747,8 +3906,9 @@ function loop(ts) {
     ek: src.env('kick', now), es: src.env('snare', now), eh: src.env('hat', now), ck: evCount.kick, cs: evCount.snare, ch: evCount.hat,
     tk: since('kick'), ts: since('snare'), head: histHead - 1 + histAcc, histTex,
     wave: params[PI['wv.amount']] > 0.001 ? captureWave(params[PI['wv.zoom']], Math.round(params[PI['wv.mode']]) !== 1) : null });
+  adapt(dt);
   const lat = (srcKind === 'LIVE' ? (ac.baseLatency || 0) : outLat) * 1000 + CONFIG.batchBlocks * CONFIG.blockSize / ac.sampleRate * 1000;
-  overlay.draw({ bus, an: analyzer, fps, src: srcKind, engine: renderer ? engine : engine + '/noGPU', lat, spec, dir: director, srcObj: src, intensity });
+  overlay.draw({ bus, an: analyzer, fps, gpu: renderer && renderer.timing(), scale: dynScale * CONFIG.engine.renderScale, src: srcKind, engine: renderer ? engine : engine + '/noGPU', lat, spec, dir: director, srcObj: src, intensity });
 }
 
 // Bedienung
