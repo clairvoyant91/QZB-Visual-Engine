@@ -233,6 +233,9 @@ const CONFIG = {
     // Gemessen wird GPU-Zeit (timestamp-query), sonst CPU-Frame-Zeit. Seite mit #noadapt öffnen = aus.
     adaptive: { on: true, targetMs: 14, min: 0.55, max: 1.0, step: 0.1, holdSec: 2.5 },
     bloomLevels: 6,        // Mip-Kette für Bloom (½ … 1/64 Auflösung)
+    fluidRes: [320, 180], fluidIter: 20,   // Fluid-Simulation: Raster und Druck-Iterationen (mehr = sauberere Wirbel, teurer)
+    physRes: [512, 288], agents: 262144,   // Physarum: Spur-Raster und Agenten (RTX-Klasse: 1048576)
+    sprites: 131072,       // Attraktor-Punkte (3D-Welt Typ 4)
     dither: true,          // Dithering gegen Banding in dunklen Verläufen (Schwarz bleibt schwarz)
   },
 
@@ -1609,7 +1612,17 @@ const PARAMS = [
   ['w3.tint', 0, 1, 0.8, [0.4, 0.95]],
   ['w3.dry', 0, 1, 1, [0.6, 1]],
   ['w3.hide2d', 0, 1, 0, [0, 0]],
-  ['sd.lit', 0, 1, 0, [0, 0]],   // P2.11 Raymarcher mit Licht/Schatten/AO/Spiegelung (Szenen 6 Halle, 7 Chrom); mit sd.dry ≈ 1 nutzen   // 2D-Ebenen im Bild ausblenden (z. B. LED-Wand: das 2D-Bild ist nur noch Quelle für die Würfel)
+  ['sd.lit', 0, 1, 0, [0, 0]],
+  // Simulation (P2.12): 0 Fluid/Tinte (Kick = Stoss, Snare = Wirbel, Bass-LFO = Rührer) · 1 Physarum (Netz aus 262k Agenten)
+  ['sm.amount', 0, 2, 0, [0, 0]],
+  ['sm.type', 0, 1, 0, [0, 1], 1],
+  ['sm.react', 0, 3, 1, [0.6, 1.8]],
+  ['sm.stir', 0, 2, 0.6, [0.2, 1.2]],
+  ['sm.swirl', 0, 1, 0.4, [0.1, 0.8]],
+  ['sm.visc', 0, 1, 0.5, [0.2, 0.9]],
+  ['sm.fade', 0.9, 0.999, 0.985, [0.96, 0.995]],
+  ['sm.tint', 0, 1, 0.75, [0.4, 0.95]],
+  ['sm.dry', 0, 1, 0.6, [0.2, 1]],   // P2.11 Raymarcher mit Licht/Schatten/AO/Spiegelung (Szenen 6 Halle, 7 Chrom); mit sd.dry ≈ 1 nutzen   // 2D-Ebenen im Bild ausblenden (z. B. LED-Wand: das 2D-Bild ist nur noch Quelle für die Würfel)
   // Kamera (P2.11): 0 Orbit · 1 Flug · 2 Kran; Schnitt alle n Takte auf der 1 (0 = aus); Ruck bei Kick; Dolly über die Phrase
   ['cm.mode', 0, 2, 1, [0, 2], 1],
   ['cm.speed', -3, 3, 1, [0.3, 1.6]],
@@ -2200,7 +2213,7 @@ const WGSL_HEAD = () => `
 struct Sys { res: vec2f, time: f32, aspect: f32, beat: f32, bar: f32, dt: f32, frame: f32, n0: f32, n1: f32, n2: f32, n3: f32,
   ek: f32, es: f32, eh: f32, ck: f32, cs: f32, ch: f32, head: f32, tk: f32, ts: f32, rph: f32, bdur: f32, lfo: f32,
   sk: f32, ss: f32, rdInit: f32, pad: f32,   // sk/ss = 1 im ersten Frame nach Kick/Snare, rdInit = Kultur neu anlegen
-  tint: array<vec4f, 8> };   // P2.10: Farbe pro Ebene (rgb linear, Luminanz 1) + w = Dry-Anteil · 0 g1 · 1 g2 · 2 pt · 3 sd · 4 rb · 5 wv · 6 fd/st · 7 3D
+  tint: array<vec4f, 10> };   // P2.10: Farbe pro Ebene (rgb linear, Luminanz 1) + w = Dry-Anteil · 0 g1 · 1 g2 · 2 pt · 3 sd · 4 rb · 5 wv · 6 fd/st · 7 3D · 8 Simulation · 9 Laser
 struct Params { v: array<vec4f, ${NP4}> };
 const TAU = 6.2831853;
 ${PARAMS.map((p, i) => `const ${p[0].replace('.', '_').toUpperCase()}: u32 = ${i}u;`).join('\n')}
@@ -3365,6 +3378,128 @@ function mul4(A, B, out) {   // Spaltenweise (wie WGSL mat4x4f): out = A · B
   for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += A[k * 4 + r] * B[c * 4 + k]; out[c * 4 + r] = s; }
 }
 
+// ============================================================
+// SIMULATIONEN (P2.12): Fluid (Stable Fluids) und Physarum (Schleimpilz-Netz), Anzeige als Ebene «sm» (Tint-Slot 8)
+// ============================================================
+const WGSL_FLUID = `${BIND_SP}
+@group(0) @binding(2) var samp: sampler;
+@group(0) @binding(3) var tA: texture_2d<f32>;
+@group(0) @binding(4) var tB: texture_2d<f32>;
+fn keep() { _ = sys.frame; _ = pv(0u); _ = textureSampleLevel(tA, samp, vec2f(0.5), 0.0); _ = textureSampleLevel(tB, samp, vec2f(0.5), 0.0); }
+fn px() -> vec2f { return 1.0 / vec2f(textureDimensions(tA)); }
+fn asp() -> vec2f { return vec2f(sys.aspect, 1.0); }
+// Kräfte: Kick = radialer Stoss am Bildfokus, Snare = Wirbelpaar an zufälliger Stelle, Bass-LFO = Rührer auf einer Lissajous-Bahn
+fn force(uv: vec2f) -> vec2f {
+  let p = (uv - 0.5) * asp() * 2.0 * vec2f(1.0, -1.0); let f = focal(); let re = pv(SM_REACT);
+  var v = vec2f(0.0);
+  let dk = p - f; v += normalize(dk + 1e-5) * exp(-dot(dk, dk) * 6.0) * sys.sk * 9.0 * re;
+  let sc = vec2f(hash11(sys.cs * 1.31) - 0.5, hash11(sys.cs * 2.77) - 0.5) * asp() * 1.4;
+  let ds = p - sc; v += vec2f(-ds.y, ds.x) * exp(-dot(ds, ds) * 10.0) * sys.ss * 26.0 * re;
+  let st = vec2f(sin(sys.time * 0.53), sin(sys.time * 0.71 + 1.0)) * asp() * 0.65;
+  let dr = p - st; v += vec2f(-dr.y, dr.x + sys.n3) * exp(-dot(dr, dr) * 14.0) * (1.2 + 2.0 * abs(sys.n3)) * re * pv(SM_STIR);
+  return v * vec2f(1.0, -1.0);
+}
+// A = Geschwindigkeit (rg), B = Geschwindigkeit (für Advektion) → neue Geschwindigkeit + Kräfte + Wirbelverstärkung
+@fragment fn fsVel(in: VO) -> @location(0) vec4f {
+  keep(); let e = px(); let uv = in.uv; let dt = min(sys.dt, 0.033);
+  let v0 = textureSampleLevel(tA, samp, uv, 0.0).xy;
+  var v = textureSampleLevel(tA, samp, uv - v0 * dt * e * 60.0, 0.0).xy;
+  // Vortizität (Wirbel erhalten)
+  let cL = textureSampleLevel(tA, samp, uv - vec2f(e.x, 0.0), 0.0).y; let cR = textureSampleLevel(tA, samp, uv + vec2f(e.x, 0.0), 0.0).y;
+  let cD = textureSampleLevel(tA, samp, uv - vec2f(0.0, e.y), 0.0).x; let cU = textureSampleLevel(tA, samp, uv + vec2f(0.0, e.y), 0.0).x;
+  let curl = (cR - cL) - (cU - cD);
+  let gx = abs(textureSampleLevel(tB, samp, uv + vec2f(e.x, 0.0), 0.0).z) - abs(textureSampleLevel(tB, samp, uv - vec2f(e.x, 0.0), 0.0).z);
+  let gy = abs(textureSampleLevel(tB, samp, uv + vec2f(0.0, e.y), 0.0).z) - abs(textureSampleLevel(tB, samp, uv - vec2f(0.0, e.y), 0.0).z);
+  let N = normalize(vec2f(gx, gy) + 1e-5);
+  v += vec2f(N.y, -N.x) * curl * pv(SM_SWIRL) * 0.6 * dt * 60.0;
+  v += force(uv) * dt * 60.0;
+  v *= pow(0.995 - 0.02 * (1.0 - pv(SM_VISC)), dt * 60.0);
+  let edge = step(e.x, uv.x) * step(uv.x, 1.0 - e.x) * step(e.y, uv.y) * step(uv.y, 1.0 - e.y);
+  return vec4f(v * edge, curl, 1.0);
+}
+// Divergenz (aus A = Geschwindigkeit)
+@fragment fn fsDiv(in: VO) -> @location(0) vec4f {
+  keep(); let e = px(); let uv = in.uv;
+  let d = (textureSampleLevel(tA, samp, uv + vec2f(e.x, 0.0), 0.0).x - textureSampleLevel(tA, samp, uv - vec2f(e.x, 0.0), 0.0).x
+        + textureSampleLevel(tA, samp, uv + vec2f(0.0, e.y), 0.0).y - textureSampleLevel(tA, samp, uv - vec2f(0.0, e.y), 0.0).y) * 0.5;
+  return vec4f(d, 0.0, 0.0, 1.0);
+}
+// Jacobi-Schritt: A = Druck, B = Divergenz
+@fragment fn fsJac(in: VO) -> @location(0) vec4f {
+  keep(); let e = px(); let uv = in.uv;
+  let p = (textureSampleLevel(tA, samp, uv + vec2f(e.x, 0.0), 0.0).x + textureSampleLevel(tA, samp, uv - vec2f(e.x, 0.0), 0.0).x
+         + textureSampleLevel(tA, samp, uv + vec2f(0.0, e.y), 0.0).x + textureSampleLevel(tA, samp, uv - vec2f(0.0, e.y), 0.0).x
+         - textureSampleLevel(tB, samp, uv, 0.0).x) * 0.25;
+  return vec4f(p, 0.0, 0.0, 1.0);
+}
+// Druckgradient abziehen: A = Geschwindigkeit, B = Druck
+@fragment fn fsProj(in: VO) -> @location(0) vec4f {
+  keep(); let e = px(); let uv = in.uv;
+  let v = textureSampleLevel(tA, samp, uv, 0.0);
+  let g = vec2f(textureSampleLevel(tB, samp, uv + vec2f(e.x, 0.0), 0.0).x - textureSampleLevel(tB, samp, uv - vec2f(e.x, 0.0), 0.0).x,
+                textureSampleLevel(tB, samp, uv + vec2f(0.0, e.y), 0.0).x - textureSampleLevel(tB, samp, uv - vec2f(0.0, e.y), 0.0).x) * 0.5;
+  return vec4f(v.xy - g, v.z, 1.0);
+}
+// Tinte: A = Tinte, B = Geschwindigkeit → advektieren, verblassen, neue Tinte bei Kick/Snare/Rührer
+@fragment fn fsDye(in: VO) -> @location(0) vec4f {
+  keep(); let e = px(); let uv = in.uv; let dt = min(sys.dt, 0.033);
+  let v = textureSampleLevel(tB, samp, uv, 0.0).xy;
+  var d = textureSampleLevel(tA, samp, uv - v * dt * e * 60.0, 0.0).x * pow(pv(SM_FADE), dt * 60.0);
+  let p = (uv - 0.5) * asp() * 2.0 * vec2f(1.0, -1.0); let f = focal();
+  let dk = p - f; d += exp(-dot(dk, dk) * 60.0) * sys.sk * 1.2 * pv(SM_REACT);
+  let sc = vec2f(hash11(sys.cs * 1.31) - 0.5, hash11(sys.cs * 2.77) - 0.5) * asp() * 1.4;
+  let ds = p - sc; d += exp(-dot(ds, ds) * 70.0) * sys.ss * 1.2 * pv(SM_REACT);
+  let st = vec2f(sin(sys.time * 0.53), sin(sys.time * 0.71 + 1.0)) * asp() * 0.65;
+  let dr = p - st; d += exp(-dot(dr, dr) * 60.0) * 0.06 * (0.4 + abs(sys.n3)) * pv(SM_STIR) * min(sys.dt, 0.033) * 60.0;
+  return vec4f(min(d, 4.0), 0.0, 0.0, 1.0);
+}`;
+// Physarum: Agenten (Position, Winkel) lesen die Spur, drehen zur stärksten, laufen, legen Spur ab (atomar)
+const WGSL_PHYS_CS = `${BIND_SP}
+@group(0) @binding(2) var trailT: texture_2d<f32>;
+@group(0) @binding(3) var<storage, read_write> agents: array<vec4f>;
+@group(0) @binding(4) var<storage, read_write> dep: array<atomic<u32>>;
+fn tr(p: vec2f, d: vec2u) -> f32 { let q = vec2i(fract(p) * vec2f(d)); return textureLoad(trailT, clamp(q, vec2i(0), vec2i(d) - 1), 0).x; }
+@compute @workgroup_size(256) fn main(@builtin(global_invocation_id) gid: vec3u) {
+  let i = gid.x; if (i >= arrayLength(&agents)) { return; }
+  let d = textureDimensions(trailT); var a = agents[i]; let px = 1.0 / f32(d.x);
+  let sa = (0.35 + 0.5 * pv(SM_SWIRL)) * (1.0 + 0.5 * sys.n3);          // Sensorwinkel atmet mit dem Bass-LFO
+  let so = px * (9.0 + 14.0 * pv(SM_VISC)); let ra = 0.45;
+  let asp = f32(d.y) / f32(d.x);
+  let fwd = tr(a.xy + vec2f(cos(a.z), sin(a.z) / asp) * so, d);
+  let lft = tr(a.xy + vec2f(cos(a.z + sa), sin(a.z + sa) / asp) * so, d);
+  let rgt = tr(a.xy + vec2f(cos(a.z - sa), sin(a.z - sa) / asp) * so, d);
+  let h = hash11(f32(i) * 0.731 + sys.time * 13.1);
+  if (fwd < lft || fwd < rgt) { if (lft > rgt) { a.z += ra; } else { a.z -= ra; } } else if (fwd < 0.0001) { a.z += (h - 0.5) * 0.6; }
+  if (sys.sk > 0.5 && h < 0.08 * pv(SM_REACT)) { a.z += 3.14159; }                   // Kick: ein Teil dreht um → Netz reisst auf
+  let sp = px * (0.8 + 1.4 * sys.ek * pv(SM_REACT)) * min(sys.dt, 0.033) * 60.0;
+  a = vec4f(fract(a.xy + vec2f(cos(a.z), sin(a.z) / asp) * sp), a.z, a.w);
+  agents[i] = a;
+  let q = vec2u(a.xy * vec2f(d)); atomicAdd(&dep[min(q.y, d.y - 1u) * d.x + min(q.x, d.x - 1u)], 1u);
+}`;
+// Spur: verwischen + verblassen + neue Ablagerung (Bindings wie beim Fluid: A = alte Spur; dazu Ablage-Puffer)
+const WGSL_PHYS_RS = `${BIND_SP}
+@group(0) @binding(2) var tA: texture_2d<f32>;
+@group(0) @binding(3) var<storage, read> dep: array<u32>;
+@fragment fn fs(in: VO) -> @location(0) vec4f {
+  let d = textureDimensions(tA); let q = vec2i(in.pos.xy);
+  var s = 0.0;
+  for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) { s += textureLoad(tA, clamp(q + vec2i(x, y), vec2i(0), vec2i(d) - 1), 0).x; } }
+  let dd = f32(dep[u32(q.y) * d.x + u32(q.x)]);
+  let v = s / 9.0 * pow(pv(SM_FADE), min(sys.dt, 0.033) * 60.0) + dd * 0.012 * (0.6 + pv(SM_STIR));
+  return vec4f(min(v, 6.0), 0.0, 0.0, 1.0);
+}`;
+// Anzeige der Simulation in den Ebenen (Tint-Slot 8, Dry wie alle Ebenen)
+const WGSL_SIMSHOW = `${BIND_SP}
+@group(0) @binding(2) var samp: sampler;
+@group(0) @binding(3) var tA: texture_2d<f32>;
+@fragment fn fs(in: VO) -> IO {
+  let v = textureSampleLevel(tA, samp, in.uv, 0.0).x;
+  let ty = u32(round(pv(SM_TYPE)));
+  var c = 0.0;
+  if (ty == 0u) { c = 1.0 - exp(-v * 1.1); c = pow(c, 1.3); }            // Tinte: weich, Dichte → Deckung
+  else { c = 1.0 - exp(-v * 0.5); c = pow(c, 2.0); }              // Physarum: feine Adern
+  return emitC(c * pv(SM_AMOUNT) * 0.8 * sys.tint[8].rgb, 8u);
+}`;
 class Engine {
   async init(canvas, nParticles) {
     if (!navigator.gpu) throw new Error('WebGPU nicht verfügbar (navigator.gpu fehlt)');
@@ -3383,8 +3518,9 @@ class Engine {
       if (err.length) throw new Error(`WGSL ${name}: ` + err.map(e => `${e.lineNum}:${e.linePos} ${e.message}`).join(' | '));
       return m;
     };
-    const [mC, mP, mR, mS, mW, mB, mO, mF, mG, mRd, mWv, mWc, mWr, mSc, mSr] = await Promise.all([['compute', WGSL_COMPUTE], ['points', WGSL_POINTS], ['ribbon', WGSL_RIBBON], ['sdf', WGSL_SDF], ['warp', WGSL_WARP], ['bloom', WGSL_BLOOM], ['composite', WGSL_COMP], ['field', WGSL_FIELD], ['gen', WGSL_GEN], ['rd', WGSL_RD], ['wave', WGSL_WAVE],
-      ['world-cs', WGSL_WORLD_CS], ['world', WGSL_WORLD_RS], ['sprite-cs', WGSL_SPRITE_CS], ['sprite', WGSL_SPRITE]].map(([n, c]) => mk(n, c)));
+    const [mC, mP, mR, mS, mW, mB, mO, mF, mG, mRd, mWv, mWc, mWr, mSc, mSr, mFl, mPc, mPr, mSs] = await Promise.all([['compute', WGSL_COMPUTE], ['points', WGSL_POINTS], ['ribbon', WGSL_RIBBON], ['sdf', WGSL_SDF], ['warp', WGSL_WARP], ['bloom', WGSL_BLOOM], ['composite', WGSL_COMP], ['field', WGSL_FIELD], ['gen', WGSL_GEN], ['rd', WGSL_RD], ['wave', WGSL_WAVE],
+      ['world-cs', WGSL_WORLD_CS], ['world', WGSL_WORLD_RS], ['sprite-cs', WGSL_SPRITE_CS], ['sprite', WGSL_SPRITE],
+      ['fluid', WGSL_FLUID], ['phys-cs', WGSL_PHYS_CS], ['phys', WGSL_PHYS_RS], ['simshow', WGSL_SIMSHOW]].map(([n, c]) => mk(n, c)));
     const add = { color: { srcFactor: 'one', dstFactor: 'one', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one', operation: 'add' } };
     const F16 = 'rgba16float';
     const rp = (m, fs, fmt, vs = 'vsFull', topo = 'triangle-list', blend) => dev.createRenderPipeline({ layout: 'auto', vertex: { module: m, entryPoint: vs },
@@ -3409,6 +3545,16 @@ class Engine {
     this.pSpriteCS = dev.createComputePipeline({ layout: 'auto', compute: { module: mSc, entryPoint: 'step3' } });
     this.pSprite = dev.createRenderPipeline({ layout: 'auto', vertex: { module: mSr, entryPoint: 'vs' }, fragment: { module: mSr, entryPoint: 'fs', targets: [{ format: F16, blend: add }] },
       primitive: { topology: 'triangle-list' }, depthStencil: { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'less' }, multisample: ms });
+    // Simulationen (P2.12): Fluid mit festem Bind-Layout (alle Pässe teilen sich die Bind-Groups), Physarum per Compute
+    const FS = GPUShaderStage.FRAGMENT | GPUShaderStage.VERTEX;
+    this.bglFl = dev.createBindGroupLayout({ entries: [{ binding: 0, visibility: FS, buffer: {} }, { binding: 1, visibility: FS, buffer: {} }, { binding: 2, visibility: FS, sampler: {} },
+      { binding: 3, visibility: FS, texture: {} }, { binding: 4, visibility: FS, texture: {} }] });
+    const plFl = dev.createPipelineLayout({ bindGroupLayouts: [this.bglFl] });
+    this.pFl = Object.fromEntries(['fsVel', 'fsDiv', 'fsJac', 'fsProj', 'fsDye'].map(e => [e, dev.createRenderPipeline({ layout: plFl, vertex: { module: mFl, entryPoint: 'vsFull' },
+      fragment: { module: mFl, entryPoint: e, targets: [{ format: F16 }] }, primitive: { topology: 'triangle-list' } })]));
+    this.pPhysCS = dev.createComputePipeline({ layout: 'auto', compute: { module: mPc, entryPoint: 'main' } });
+    this.pPhys = rp(mPr, 'fs', F16);
+    this.pSimShow = rp2(mSs, 'vsFull', 'triangle-list');
     this.pDown0 = rp(mB, 'fsDown0', F16); this.pDown = rp(mB, 'fsDown', F16); this.pUp = rp(mB, 'fsUp', F16, 'vsFull', 'triangle-list', add);
     // Probe: dasselbe Composite in 64×36 rgba8 → Readback für Qualitätscheck (Randomizer, Editor)
     this.pProbe = rp(mO, 'fs', 'rgba8unorm');
@@ -3416,7 +3562,7 @@ class Engine {
     this.probeBuf = dev.createBuffer({ size: 256 * 36, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
     this.probeReq = null; this.probeBusy = false; this.probePrev = null;
     const U = GPUBufferUsage;
-    this.sysBuf = dev.createBuffer({ size: 240, usage: U.UNIFORM | U.COPY_DST });
+    this.sysBuf = dev.createBuffer({ size: 272, usage: U.UNIFORM | U.COPY_DST });
     // Audio-Verlauf: 256 Spalten (30/s ≈ 8.5 s) × 8 Zeilen, rgba8, in U wiederholend gelesen (Ringpuffer)
     this.histTex = dev.createTexture({ size: [256, 8], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     this.sampR = dev.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'repeat', addressModeV: 'clamp-to-edge' });
@@ -3455,7 +3601,24 @@ class Engine {
     this.bgCube = bg(this.pCube, [...this.sp, { buffer: this.camBuf }, { buffer: this.instBuf }]);
     this.bgSpriteCS = bg(this.pSpriteCS, [...this.sp, { buffer: this.camBuf }, { buffer: this.ptsBuf }]);
     this.bgSprite = bg(this.pSprite, [...this.sp, { buffer: this.camBuf }, { buffer: this.ptsBuf }]);
-    this.sys = new Float32Array(60); this.cur = 0; this.frameN = 0; this.camZ = 0; this.rdCur = 0;
+    { // Simulations-Ressourcen (feste Auflösung, unabhängig vom Bildschirm)
+      const T = GPUTextureUsage, mk2 = (w, h) => dev.createTexture({ size: [w, h], format: 'rgba16float', usage: T.RENDER_ATTACHMENT | T.TEXTURE_BINDING });
+      const [fw, fh] = CONFIG.engine.fluidRes || [320, 180], [pw, ph] = CONFIG.engine.physRes || [512, 288];
+      this.flVel = [mk2(fw, fh), mk2(fw, fh)]; this.flP = [mk2(fw, fh), mk2(fw, fh)]; this.flDiv = mk2(fw, fh); this.flDye = [mk2(fw, fh), mk2(fw, fh)]; this.dyeCur = 0;
+      const B = (a, b) => dev.createBindGroup({ layout: this.bglFl, entries: [{ binding: 0, resource: { buffer: this.sysBuf } }, { binding: 1, resource: { buffer: this.prmBuf } },
+        { binding: 2, resource: this.samp }, { binding: 3, resource: a.createView() }, { binding: 4, resource: b.createView() }] });
+      this.bgFl = { vel: B(this.flVel[0], this.flVel[0]), div: B(this.flVel[1], this.flVel[1]), jac: [B(this.flP[0], this.flDiv), B(this.flP[1], this.flDiv)],
+        proj: [B(this.flVel[1], this.flP[0]), B(this.flVel[1], this.flP[1])], dye: [B(this.flDye[0], this.flVel[0]), B(this.flDye[1], this.flVel[0])] };
+      this.trail = [mk2(pw, ph), mk2(pw, ph)]; this.trCur = 0; this.NA = CONFIG.engine.agents || 262144;
+      this.agentBuf = dev.createBuffer({ size: this.NA * 16, usage: U.STORAGE | U.COPY_DST }); this.depBuf = dev.createBuffer({ size: pw * ph * 4, usage: U.STORAGE | U.COPY_DST });
+      const ag = new Float32Array(this.NA * 4); for (let i = 0; i < this.NA; i++) { const r = Math.sqrt(Math.random()) * 0.35, a = Math.random() * 6.283; ag[i * 4] = 0.5 + Math.cos(a) * r * 0.56; ag[i * 4 + 1] = 0.5 + Math.sin(a) * r; ag[i * 4 + 2] = a + 3.14; }
+      dev.queue.writeBuffer(this.agentBuf, 0, ag);
+      this.bgPhysCS = this.trail.map(t => bg(this.pPhysCS, [...this.sp, t.createView(), { buffer: this.agentBuf }, { buffer: this.depBuf }]));
+      this.bgPhys = this.trail.map(t => bg(this.pPhys, [...this.sp, t.createView(), { buffer: this.depBuf }]));
+      this.bgShowDye = this.flDye.map(t => bg(this.pSimShow, [...this.sp, this.samp, t.createView()]));
+      this.bgShowTr = this.trail.map(t => bg(this.pSimShow, [...this.sp, this.samp, t.createView()]));
+    }
+    this.sys = new Float32Array(68); this.cur = 0; this.frameN = 0; this.camZ = 0; this.rdCur = 0;
     // GPU-Zeitmessung: Query-Set für bis zu 48 Pässe, Auslesen über einen Ring aus 3 Puffern (kein Warten auf die GPU)
     this.gpuMs = {}; this.gpuTotal = 0; this.tsN = 0;
     if (this.hasTs) {
@@ -3532,6 +3695,8 @@ class Engine {
     const row = Math.max(0, Math.min(15, Math.round(params[PI['co.palette']])));
     ['g1', 'g2', 'pt', 'sd', 'rb', 'wv', 'fd'].forEach((k, i) => { const o = 28 + i * 4; this.tint(row, params[PI[k + '.tint']], s, o); s[o + 3] = params[PI[k + '.dry']]; });
     this.tint(row, params[PI['w3.tint']], s, 56); s[59] = params[PI['w3.dry']];
+    this.tint(row, params[PI['sm.tint']], s, 60); s[63] = params[PI['sm.dry']];
+    this.tint(row, params[PI['lz.tint']] ?? 0.9, s, 64); s[67] = params[PI['lz.dry']] ?? 1;
     if (ex.cam) q.writeBuffer(this.camBuf, 0, ex.cam);
     // Zeitmessung: jeder Pass bekommt ein Paar Zeitstempel, sofern Platz im Query-Set ist
     const ts = this.hasTs && this.qRead && this.qRead[this.qIdx] && !this.qRead[this.qIdx].busy, labels = [];
@@ -3550,8 +3715,22 @@ class Engine {
     if (rdOn) for (let k = 0; k < 6; k++) {
       const a = this.rdCur, b = 1 - a; const r2 = pass(this.rd[b].createView(), 'clear', 'culture'); r2.setPipeline(this.pRd); r2.setBindGroup(0, this.bgRd[a]); r2.draw(3); r2.end(); this.rdCur = b;
     }
+    // Simulation (P2.12)
+    const smOn = params[PI['sm.amount']] > 0.001, smTy = Math.round(params[PI['sm.type']]);
+    if (smOn && smTy === 0) {
+      const fp = (tex, pipe, bgx, lbl = 'fluid') => { const r = pass(tex.createView(), 'clear', lbl); r.setPipeline(this.pFl[pipe]); r.setBindGroup(0, bgx); r.draw(3); r.end(); };
+      fp(this.flVel[1], 'fsVel', this.bgFl.vel); fp(this.flDiv, 'fsDiv', this.bgFl.div);
+      let pk = 0; for (let k = 0; k < (CONFIG.engine.fluidIter || 20); k++) { fp(this.flP[1 - pk], 'fsJac', this.bgFl.jac[pk]); pk = 1 - pk; }
+      fp(this.flVel[0], 'fsProj', this.bgFl.proj[pk]);
+      fp(this.flDye[1 - this.dyeCur], 'fsDye', this.bgFl.dye[this.dyeCur]); this.dyeCur = 1 - this.dyeCur;
+    } else if (smOn && smTy === 1) {
+      const c = enc.beginComputePass({ timestampWrites: tw('physarum') }); c.setPipeline(this.pPhysCS); c.setBindGroup(0, this.bgPhysCS[this.trCur]); c.dispatchWorkgroups(Math.ceil(this.NA / 256)); c.end();
+      const r = pass(this.trail[1 - this.trCur].createView(), 'clear', 'physarum'); r.setPipeline(this.pPhys); r.setBindGroup(0, this.bgPhys[this.trCur]); r.draw(3); r.end();
+      enc.clearBuffer(this.depBuf); this.trCur = 1 - this.trCur;
+    }
     let p = enc.beginRenderPass({ colorAttachments: [this.inj, this.dry].map(tx => ({ view: tx.createView(), loadOp: 'clear', clearValue: [0, 0, 0, 1], storeOp: 'store' })), timestampWrites: tw('ebenen') });
     if (g1 || g2) { p.setPipeline(this.pGen); p.setBindGroup(0, this.bgGen[this.rdCur]); p.draw(3); }
+    if (smOn) { p.setPipeline(this.pSimShow); p.setBindGroup(0, smTy === 0 ? this.bgShowDye[this.dyeCur] : this.bgShowTr[this.trCur]); p.draw(3); }
     if (ptOn) { p.setPipeline(this.pPoints); p.setBindGroup(0, this.bgPoints); p.draw(this.N); }
     if (rbOn) { p.setPipeline(this.pRibbon); p.setBindGroup(0, this.bgRibbon); p.draw(512); }
     if (params[PI['wv.amount']] > 0.001) { p.setPipeline(this.pWave); p.setBindGroup(0, this.bgWave); p.draw(6, 1023 * Math.max(1, Math.round(params[PI['wv.copies']]))); }
@@ -3756,7 +3935,7 @@ const PALETTES_DEFAULT = PALETTES.map(([n, st]) => [n, st.slice()]);
 const GROUPS = [
   ['g1', 'Generator 1'], ['g2', 'Generator 2'], ['gl', 'Generator-Mischung'], ['wv', 'Wellenform'], ['rd', 'Reaction-Diffusion (Generator «Culture»)'],
   ['ly', 'Bildfokus'], ['fb', 'Feedback / Warp'], ['pt', 'Partikel'], ['sd', 'SDF-Szene'], ['rb', 'Bass-Ribbon'],
-  ['fd', 'Analoge Felder'], ['st', 'Stempel'], ['w3', '3D-Welt'], ['cm', 'Kamera'], ['co', 'Look / Composite'],
+  ['fd', 'Analoge Felder'], ['st', 'Stempel'], ['w3', '3D-Welt'], ['cm', 'Kamera'], ['sm', 'Simulation (Fluid/Physarum)'], ['co', 'Look / Composite'],
 ];
 const GEN_LABELS = { amount: 'Helligkeit', type: 'System (0 Terrain · 1 Matrix · 2 Shards · 3 Slabs · 4 Orbits · 5 Sonar · 6 Streaks · 7 Dots · 8 Filament · 9 Culture · 10 Moiré · 11 Strings · 12 Constellation · 13 Phyllotaxis · 14 Partition · 15 Lightning · 16 Rain · 17 Caustics · 18 Frames · 19 Cipher)',
   scale: 'Grösse', speed: 'Tempo', detail: 'Detail', react: 'Reaktion (Kick/Snare)', angle: 'Winkel', thick: 'Strichstärke', depth: 'Tiefe/Neigung', seed: 'Variante' };
@@ -3785,6 +3964,8 @@ const LABELS = {
   'co.mono': 'Mono (1 = Gradient-Map wie bisher, 0 = echte Farben)', 'co.sat': 'Sättigung (Farbweg)',
   'w3.amount': 'Helligkeit', 'w3.type': 'Welt (0 Skyline · 1 LED-Wand · 2 Monolith-Halle · 3 Voxel-Feld · 4 Attraktor)', 'w3.density': 'Dichte / Variante', 'w3.react': 'Reaktion',
   'w3.edge': 'Kantenleuchten', 'w3.emit': 'Emission (Fenster/Bildschirm)', 'w3.light': 'Licht', 'w3.fog': 'Nebel', 'w3.tint': 'Farbe (Position in der Palette)', 'w3.dry': 'Trocken (am Feedback vorbei)', 'w3.hide2d': '2D-Ebenen ausblenden (nur Quelle)', 'sd.lit': 'Licht, Schatten, Spiegelung',
+  'sm.amount': 'Helligkeit', 'sm.type': 'System (0 Fluid/Tinte · 1 Physarum)', 'sm.react': 'Reaktion (Kick/Snare)', 'sm.stir': 'Rührer / Ablage', 'sm.swirl': 'Wirbel / Sensorwinkel',
+  'sm.visc': 'Zähigkeit / Sensorweite', 'sm.fade': 'Verblassen', 'sm.tint': 'Farbe (Position in der Palette)', 'sm.dry': 'Trocken (am Feedback vorbei)',
   'cm.mode': 'Kamera (0 Orbit · 1 Flug · 2 Kran)', 'cm.speed': 'Tempo', 'cm.dist': 'Abstand', 'cm.height': 'Höhe', 'cm.fov': 'Brennweite (FOV °)', 'cm.tilt': 'Neigung',
   'cm.shake': 'Ruck bei Kick', 'cm.cut': 'Schnitt alle n Takte (0 = aus)', 'cm.dolly': 'Dolly über die Phrase',
 };
