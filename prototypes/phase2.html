@@ -1500,7 +1500,7 @@ const PARAMS = [
   ['pt.wobble', 0, 4, 0, [0, 0]],
   // SDF-Raymarching
   ['sd.amount', 0, 2, 0, [0, 1.2]],
-  ['sd.scene', 0, 5, 0, [0, 5], 1],
+  ['sd.scene', 0, 7, 0, [0, 7], 1],
   ['sd.speed', -6, 6, 1, [0.3, 2.5]],
   ['sd.twist', -2, 2, 0, [-0.6, 0.6]],
   ['sd.displace', 0, 1, 0, [0, 0]],
@@ -1597,6 +1597,29 @@ const PARAMS = [
   // Look: Mono = 1 → alte Gradient-Map (Luminanz → Palette), 0 → echte Farben der Ebenen. Sat = Sättigung im Farbweg.
   ['co.mono', 0, 1, 1, [0, 0.35]],
   ['co.sat', 0, 2, 1, [0.8, 1.4]],
+  // 3D-Welt (P2.11): Instanz-Renderer mit Tiefenpuffer. Typen 0 Skyline · 1 LED-Wand · 2 Monolith-Halle · 3 Voxel-Feld · 4 Attraktor
+  ['w3.amount', 0, 2, 0, [0, 0]],
+  ['w3.type', 0, 4, 0, [0, 4], 1],
+  ['w3.density', 0, 1, 0.5, [0.2, 0.8]],
+  ['w3.react', 0, 3, 1, [0.6, 1.8]],
+  ['w3.edge', 0, 3, 0.8, [0.2, 1.6]],
+  ['w3.emit', 0, 3, 1, [0.4, 1.6]],
+  ['w3.light', 0, 2, 1, [0.5, 1.4]],
+  ['w3.fog', 0, 0.3, 0.05, [0.02, 0.1]],
+  ['w3.tint', 0, 1, 0.8, [0.4, 0.95]],
+  ['w3.dry', 0, 1, 1, [0.6, 1]],
+  ['w3.hide2d', 0, 1, 0, [0, 0]],
+  ['sd.lit', 0, 1, 0, [0, 0]],   // P2.11 Raymarcher mit Licht/Schatten/AO/Spiegelung (Szenen 6 Halle, 7 Chrom); mit sd.dry ≈ 1 nutzen   // 2D-Ebenen im Bild ausblenden (z. B. LED-Wand: das 2D-Bild ist nur noch Quelle für die Würfel)
+  // Kamera (P2.11): 0 Orbit · 1 Flug · 2 Kran; Schnitt alle n Takte auf der 1 (0 = aus); Ruck bei Kick; Dolly über die Phrase
+  ['cm.mode', 0, 2, 1, [0, 2], 1],
+  ['cm.speed', -3, 3, 1, [0.3, 1.6]],
+  ['cm.dist', 1, 30, 9, [5, 16]],
+  ['cm.height', -1, 12, 2.5, [1, 6]],
+  ['cm.fov', 20, 110, 62, [45, 85]],
+  ['cm.tilt', -1, 1, 0, [-0.3, 0.3]],
+  ['cm.shake', 0, 1.5, 0.25, [0, 0.6]],
+  ['cm.cut', 0, 8, 0, [0, 4], 1],
+  ['cm.dolly', 0, 1, 0.3, [0, 0.8]],
 ];
 const PI = Object.fromEntries(PARAMS.map((p, i) => [p[0], i]));
 const NP4 = Math.ceil(PARAMS.length / 4);
@@ -2347,6 +2370,8 @@ fn stampsVal(p: vec2f) -> f32 {
   return emit(v, 6u);
 }`;
 const WGSL_SDF = `${BIND_SP}
+@group(0) @binding(2) var sampS: sampler;
+@group(0) @binding(3) var envT: texture_2d<f32>;   // P2.11: letztes Feedback-Bild als Umgebung für Spiegelungen (Chrom)
 fn sdBox(p: vec3f, b: vec3f) -> f32 { let q = abs(p) - b; return length(max(q, vec3f(0.0))) + min(max(q.x, max(q.y, q.z)), 0.0); }
 fn modv(x: vec3f, c: f32) -> vec3f { return x - c * floor(x / c) - c * 0.5; }
 fn smin(a: f32, b: f32, k: f32) -> f32 { let h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0); return mix(b, a, h) - k * h * (1.0 - h); }
@@ -2381,6 +2406,23 @@ fn scene(p0: vec3f, zc: f32) -> f32 {
     }
     return d + sin(q.x * 7.0 + sys.time * 2.0) * sin(q.y * 6.0) * sin(q.z * 5.0) * 0.04 * (dsp + pul);
   }
+  if (sc == 6u) {   // P2.11 Halle: Betonpfeiler links/rechts, Decke mit Lichtschlitzen, Boden
+    var q = p; let cz = floor(q.z / c); q.z = q.z - c * cz - c * 0.5;
+    let hh = hash11(cz * 1.7);
+    let pil = sdBox(vec3f(abs(q.x) - 2.4 - 0.3 * hh, q.y, q.z), vec3f(0.35 + 0.1 * pul, 3.0, 0.35 + 0.25 * hh));
+    let flo = p.y + 1.2; let cei = 2.6 - p.y + step(0.6, hash11(cz * 3.1)) * 0.3 * step(abs(q.z), 0.25);
+    return min(min(pil, flo), cei + dsp * 0.3 * sin(p.x * 2.0 + sys.time));
+  }
+  if (sc == 7u) {   // P2.11 Chrom: flüssiges Metall, Bass-LFO verformt, Kick schlägt ein
+    var q = p - vec3f(0.0, 0.0, zc + 4.0);
+    let rb = rot2(sys.time * 0.17); let xz = rb * q.xz; q = vec3f(xz.x, q.y, xz.y);
+    var d = length(q) - 1.15 - 0.25 * pul;
+    for (var i = 0; i < 4; i++) {
+      let fi = f32(i); let cc = vec3f(sin(sys.time * 0.6 + fi * 1.7), cos(sys.time * 0.47 + fi * 2.3), sin(sys.time * 0.39 + fi)) * (1.1 + dsp * 0.5);
+      d = smin(d, length(q - cc) - 0.45, 0.6);
+    }
+    return d + sin(q.x * 5.0 + sys.time * 3.0 + sys.n3 * 2.0) * sin(q.y * 4.0 - sys.time) * sin(q.z * 4.5) * (0.06 + 0.1 * dsp);
+  }
   if (sc == 5u) {   // Gates: Korridor aus schief stehenden Rahmen
     var q = p; let cz = floor(q.z / c); q.z = q.z - c * cz - c * 0.5;
     let rg = rot2(hash11(cz) * 0.4 - 0.2 + dsp * 0.3 * sin(cz + sys.time)); let xy = rg * q.xy; q = vec3f(xy, q.z);
@@ -2413,11 +2455,27 @@ fn scene(p0: vec3f, zc: f32) -> f32 {
     t += d * 0.85; steps += 1.0;
     if (t > 28.0) { break; }
   }
-  var col = glow * pv(SD_GLOW);
+  var col = vec3f(glow * pv(SD_GLOW));
   if (hit > 0.0) {
     let p = ro + rd * t; let e = vec2f(0.002, 0.0);
     let n = normalize(vec3f(scene(p + e.xyy, zc) - scene(p - e.xyy, zc), scene(p + e.yxy, zc) - scene(p - e.yxy, zc), scene(p + e.yyx, zc) - scene(p - e.yyx, zc)));
-    col += pow(1.0 - abs(dot(n, -rd)), 4.0) * 1.2;   // nur Kanten/Glanz, keine Flächenhelligkeit (Feedback würde sie aufsummieren)
+    col += pow(1.0 - abs(dot(n, -rd)), 4.0) * 1.2 * (1.0 - 0.6 * pv(SD_LIT));   // Kanten/Glanz (bis P2.10 allein, Flächen würden im Feedback aufsummieren)
+    // P2.11 Licht: Key-Licht (Winkel = Bass-Tonhöhe), weicher Schatten, AO, Spiegelung des Feedback-Bildes (Chrom). Sinnvoll mit sd.dry ≈ 1.
+    let lit = pv(SD_LIT);
+    if (lit > 0.001) {
+      let la = sys.n2 * TAU; let L = normalize(vec3f(cos(la) * 0.8, 0.9, sin(la) * 0.5 - 0.3));
+      var sh = 1.0; var st = 0.03;
+      for (var k = 0; k < 18; k++) { let h = scene(p + n * 0.004 + L * st, zc); sh = min(sh, 10.0 * h / st); st += clamp(h, 0.03, 0.4); if (sh < 0.01 || st > 8.0) { break; } }
+      sh = clamp(sh, 0.0, 1.0);
+      var ao = 0.0; for (var k = 1; k <= 4; k++) { let hk = f32(k) * 0.08; ao += (hk - scene(p + n * hk, zc)) / f32(k); }
+      ao = clamp(1.0 - ao * 2.5, 0.0, 1.0);
+      let H = normalize(L - rd); let dif = max(dot(n, L), 0.0); let spc = pow(max(dot(n, H), 0.0), 64.0);
+      let chrome = select(0.0, 1.0, u32(round(pv(SD_SCENE))) == 7u);
+      let r = reflect(rd, n); let env = textureSampleLevel(envT, sampS, clamp(r.xy * vec2f(0.5, -0.5) + 0.5, vec2f(0.0), vec2f(1.0)), 0.0).rgb;
+      let fres = 0.04 + 0.96 * pow(1.0 - max(dot(n, -rd), 0.0), 5.0);
+      let surf = (0.02 + dif * sh * 0.7) * ao * (1.0 - chrome * 0.85) + spc * sh * 1.4 + chrome * (env * (0.4 + fres) * 1.6 + fres * 0.3) + sys.ek * 0.25 * ao;
+      col += surf * lit;
+    }
   }
   col *= exp(-t * 0.09) * pv(SD_AMOUNT);
   return vec4f(col * sys.tint[3].rgb, 1.0);
@@ -2427,6 +2485,7 @@ const WGSL_WARP = `${BIND_SP}
 @group(0) @binding(3) var prev: texture_2d<f32>;
 @group(0) @binding(4) var inj: texture_2d<f32>;
 @group(0) @binding(5) var sdf: texture_2d<f32>;
+@group(0) @binding(6) var scene3: texture_2d<f32>;
 fn toP(uv: vec2f) -> vec2f { return vec2f((uv.x * 2.0 - 1.0) * sys.aspect, 1.0 - uv.y * 2.0); }
 fn toUV(p: vec2f) -> vec2f { return vec2f((p.x / sys.aspect + 1.0) * 0.5, (1.0 - p.y) * 0.5); }
 fn ops(p: vec2f, uvy: f32) -> vec2f {
@@ -2470,7 +2529,7 @@ fn ops(p: vec2f, uvy: f32) -> vec2f {
   col = col * cos(hA) + cross(k, col) * sin(hA) + k * dot(k, col) * (1.0 - cos(hA));
   let edge = smoothstep(0.0, 0.015, uv.x) * smoothstep(1.0, 0.985, uv.x) * smoothstep(0.0, 0.015, uv.y) * smoothstep(1.0, 0.985, uv.y);
   col = max(col * pv(FB_DECAY) * edge - vec3f(0.0025), vec3f(0.0));
-  col += textureSample(inj, samp, in.uv).rgb + textureSample(sdf, samp, in.uv).rgb * (1.0 - sys.tint[3].w);
+  col += textureSample(inj, samp, in.uv).rgb + textureSample(sdf, samp, in.uv).rgb * (1.0 - sys.tint[3].w) + textureSample(scene3, samp, in.uv).rgb * (1.0 - sys.tint[7].w);
   col = col / (1.0 + col * 0.06);   // weiche Begrenzung: Feedback läuft nicht in Weiss
   return vec4f(col, 1.0);
 }`;
@@ -2480,7 +2539,9 @@ const WGSL_BLOOM = `${BIND_SP}
 @group(0) @binding(3) var src: texture_2d<f32>;
 @group(0) @binding(4) var dryT: texture_2d<f32>;
 @group(0) @binding(5) var sdfT: texture_2d<f32>;
-fn sceneAt(uv: vec2f) -> vec3f { return textureSampleLevel(src, samp, uv, 0.0).rgb + textureSampleLevel(dryT, samp, uv, 0.0).rgb + textureSampleLevel(sdfT, samp, uv, 0.0).rgb * sys.tint[3].w; }
+@group(0) @binding(6) var scene3: texture_2d<f32>;
+fn sceneAt(uv: vec2f) -> vec3f { return (textureSampleLevel(src, samp, uv, 0.0).rgb + textureSampleLevel(dryT, samp, uv, 0.0).rgb) * (1.0 - pv(W3_HIDE2D)) + textureSampleLevel(sdfT, samp, uv, 0.0).rgb * sys.tint[3].w
+  + textureSampleLevel(scene3, samp, uv, 0.0).rgb * sys.tint[7].w; }
 fn lumaW(c: vec3f) -> f32 { return 1.0 / (1.0 + max(c.r, max(c.g, c.b))); }
 fn thr(c: vec3f) -> vec3f {
   let t = max(0.3, 0.75 - 0.1 * pv(CO_BLOOM)); let k = t * 0.5;   // weiches Knie
@@ -2528,7 +2589,9 @@ const WGSL_COMP = `${BIND_SP}
 @group(0) @binding(5) var pal: texture_2d<f32>;
 @group(0) @binding(6) var dryT: texture_2d<f32>;
 @group(0) @binding(7) var sdfT: texture_2d<f32>;
-fn scene(uv: vec2f) -> vec3f { return textureSample(fb, samp, uv).rgb + textureSample(dryT, samp, uv).rgb + textureSample(sdfT, samp, uv).rgb * sys.tint[3].w; }
+@group(0) @binding(8) var scene3: texture_2d<f32>;
+fn scene(uv: vec2f) -> vec3f { return (textureSample(fb, samp, uv).rgb + textureSample(dryT, samp, uv).rgb) * (1.0 - pv(W3_HIDE2D)) + textureSample(sdfT, samp, uv).rgb * sys.tint[3].w
+  + textureSample(scene3, samp, uv).rgb * sys.tint[7].w; }
 // Interleaved Gradient Noise (Jimenez) als Dither – annähernd blaues Rauschen ohne Textur
 fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.06711056, 0.00583715)))); }
 @fragment fn fs(in: VO) -> @location(0) vec4f {
@@ -3093,6 +3156,215 @@ struct VW { @builtin(position) pos: vec4f, @location(0) a: f32, @location(1) e: 
 }
 @fragment fn fs(in: VW) -> IO { let g = pow(max(0.0, 1.0 - abs(in.e)), 1.5); return emit(in.a * g * 0.3, 5u); }`;
 
+// ============================================================
+// 3D-KERN (P2.11): Kamera-Rig, Instanz-Renderer mit Tiefenpuffer + MSAA, Sprites
+// Welten (w3.type): 0 Skyline · 1 LED-Wand · 2 Monolith-Halle · 3 Voxel-Feld · 4 Attraktor (Sprites)
+// ============================================================
+const WGSL_CAM = `
+struct Cam { vp: mat4x4f, pos: vec4f, right: vec4f, up: vec4f, fwd: vec4f, misc: vec4f };   // misc: travel, kick-Hüllkurve, Lichtwinkel, Zeit seit Schnitt
+struct Inst { p: vec4f, s: vec4f, c: vec4f };   // p.xyz Mitte, p.w Zufall · s.xyz halbe Grösse, s.w Emission · c.rgb Farbe (x Tint), c.w Art (0 Quader, 1 Fenster, 2 Bildschirm)
+`;
+const WGSL_WORLD_CS = `${BIND_SP}
+${WGSL_CAM}
+@group(0) @binding(2) var<uniform> cam: Cam;
+@group(0) @binding(3) var<storage, read_write> inst: array<Inst>;
+@group(0) @binding(4) var sampR: sampler;
+@group(0) @binding(5) var histT: texture_2d<f32>;
+@group(0) @binding(6) var prevT: texture_2d<f32>;
+fn hb(row: f32, age: f32) -> vec4f { let u = (sys.head - clamp(age, 0.0, 1.0) * 254.0) / 256.0; return textureSampleLevel(histT, sampR, vec2f(u, (row + 0.5) / 8.0), 0.0); }
+fn spec(x: f32, age: f32) -> f32 { let r = clamp(x, 0.0, 1.0) * 6.0; let r0 = floor(r); return mix(hb(r0, age).r, hb(min(r0 + 1.0, 6.0), age).r, r - r0); }
+@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) gid: vec3u) {
+  let i = gid.x; if (i >= arrayLength(&inst)) { return; }
+  let ty = u32(round(pv(W3_TYPE))); let dens = pv(W3_DENSITY); let re = pv(W3_REACT);
+  var o: Inst; o.p = vec4f(0.0); o.s = vec4f(0.0); o.c = vec4f(1.0, 1.0, 1.0, 0.0);
+  let fi = f32(i); let cz = cam.pos.z;
+  if (ty == 0u) {
+    // SKYLINE: 96 × 128 Blöcke um die Kamera, Höhe = Spektrum (Spalte = Band, Tiefe = Alter), Kick schickt eine Lichtwelle die Strasse entlang
+    let nx = 96u; let gx = f32(i % nx); let gz = f32(i / nx); if (gz >= 128.0) { inst[i] = o; return; }
+    let cell = 2.2; let lane = abs(gx - 47.5);
+    let zc = floor(cz / cell) * cell - gz * cell;                 // Reihen vor der Kamera (Kamera schaut nach −z)
+    let zi = floor(zc / cell); let h0 = fract(sin(gx * 12.9898 + zi * 78.233) * 43758.5453);
+    if (lane < 1.5 || h0 < 0.25 + 0.35 * (1.0 - dens)) { inst[i] = o; return; }   // Strasse in der Mitte, Lücken je nach Dichte
+    let band = clamp(lane / 48.0, 0.0, 1.0); let age = clamp(gz / 128.0, 0.0, 1.0);
+    let sp = spec(band, age * 0.6);
+    let h = 0.4 + h0 * 2.5 * (0.5 + dens) + sp * 7.0 * re;
+    let wv = exp(-abs(gz - sys.tk * 60.0) * 0.25) * sys.ek;      // Lichtwelle ab Kick
+    o.p = vec4f((gx - 47.5) * cell, h, zc, h0);
+    o.s = vec4f(cell * (0.32 + 0.1 * h0), h, cell * (0.32 + 0.1 * fract(h0 * 7.0)), wv * 3.0 * re + sys.es * 0.6 * step(0.7, h0));
+    o.c = vec4f(1.0, 1.0, 1.0, 1.0);
+  } else if (ty == 1u) {
+    // LED-WAND: 64 × 36 Würfel zeigen das 2D-Bild (Feedback des letzten Frames), helle Pixel springen auf den Kick nach vorn
+    let gx = f32(i % 64u); let gy = f32(i / 64u); if (gy >= 36.0) { inst[i] = o; return; }
+    let uv = vec2f((gx + 0.5) / 64.0, (gy + 0.5) / 36.0);
+    let c = textureSampleLevel(prevT, sampR, uv, 0.0).rgb; let l = dot(c, vec3f(0.2126, 0.7152, 0.0722));
+    let px = 0.28; let gap = mix(0.02, 0.1, dens);
+    o.p = vec4f((gx - 31.5) * px, (17.5 - gy) * px + 2.4, -8.0 + l * sys.ek * 1.6 * re + l * 0.4, 0.0);
+    o.s = vec4f(px * 0.5 - gap * px, px * 0.5 - gap * px, px * 0.5 * (0.3 + l * 2.0), l * 3.0);
+    o.c = vec4f(c / max(l, 0.02), 2.0);
+  } else if (ty == 2u) {
+    // MONOLITH-HALLE: zwei Reihen Betonscheiben + Querbalken, Kamera fährt hindurch; Snare blitzt durch die Spalten
+    let row = f32(i / 3u); let k = i % 3u; if (row >= 80.0) { inst[i] = o; return; }
+    let cell = 4.0; let zc = floor(cz / cell) * cell - row * cell; let zi = floor(zc / cell);
+    let h0 = fract(sin(zi * 91.7) * 4375.85);
+    let w = 3.2 + 1.2 * dens;
+    if (k < 2u) {
+      let side = select(-1.0, 1.0, k == 1u);
+      let hh = 5.0 + 3.0 * h0 + spec(0.15, row / 80.0) * 3.0 * re;
+      o.p = vec4f(side * w, hh, zc, h0); o.s = vec4f(0.18 + 0.25 * h0, hh, 1.1 + 0.6 * fract(h0 * 3.0), 0.0); o.c = vec4f(1.0, 1.0, 1.0, 0.0);
+    } else {
+      if (h0 < 0.55) { inst[i] = o; return; }
+      o.p = vec4f(0.0, 9.5 + 2.0 * h0, zc, h0); o.s = vec4f(w, 0.12, 0.25, sys.es * 2.0 * re * step(0.8, h0)); o.c = vec4f(1.0, 1.0, 1.0, 0.0);
+    }
+  } else if (ty == 3u) {
+    // VOXEL-FELD: 96 × 64 Säulen als Landschaft aus dem Spektrum (x = Band, Tiefe = Alter), Kamera gleitet darüber
+    let gx = f32(i % 96u); let gz = f32(i / 96u); if (gz >= 64.0) { inst[i] = o; return; }
+    let cell = 0.5;
+    let band = abs(gx - 47.5) / 48.0; let age = gz / 64.0;
+    let sp = spec(band, age); let h = 0.05 + sp * sp * 4.0 * re + 0.15 * sin(gx * 0.3 + gz * 0.2 + sys.time);
+    o.p = vec4f((gx - 47.5) * cell, h * 0.5, cam.pos.z - 4.0 - gz * cell, 0.0);
+    o.s = vec4f(cell * mix(0.48, 0.3, dens), h * 0.5, cell * mix(0.48, 0.3, dens), sp * sp * 1.5 * (1.0 - age) + sys.ek * re * 0.8 * exp(-age * 6.0));
+    o.c = vec4f(1.0, 1.0, 1.0, 0.0);
+  }
+  inst[i] = o;
+}`;
+// Quader-Pass: 36 Ecken pro Instanz, Licht (Key + Ambient + Rim), Kantenleuchten, Fenster/Bildschirm-Emission, Nebel
+const WGSL_WORLD_RS = `${BIND_SP}
+${WGSL_CAM}
+@group(0) @binding(2) var<uniform> cam: Cam;
+@group(0) @binding(3) var<storage, read> inst: array<Inst>;
+struct VC { @builtin(position) pos: vec4f, @location(0) wp: vec3f, @location(1) n: vec3f, @location(2) lp: vec3f, @location(3) @interpolate(flat) id: u32 };
+@vertex fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VC {
+  var o: VC; let I = inst[ii];
+  let face = vi / 6u; let k = vi % 6u;
+  var uvA = array<vec2f, 6>(vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, 1.0));
+  let uv = uvA[k]; var lp = vec3f(0.0); var n = vec3f(0.0);
+  switch face {
+    case 0u: { n = vec3f(1.0, 0.0, 0.0); lp = vec3f(1.0, uv.y, -uv.x); }
+    case 1u: { n = vec3f(-1.0, 0.0, 0.0); lp = vec3f(-1.0, uv.y, uv.x); }
+    case 2u: { n = vec3f(0.0, 1.0, 0.0); lp = vec3f(uv.x, 1.0, -uv.y); }
+    case 3u: { n = vec3f(0.0, -1.0, 0.0); lp = vec3f(uv.x, -1.0, uv.y); }
+    case 4u: { n = vec3f(0.0, 0.0, 1.0); lp = vec3f(uv.x, uv.y, 1.0); }
+    default: { n = vec3f(0.0, 0.0, -1.0); lp = vec3f(-uv.x, uv.y, -1.0); }
+  }
+  let wp = I.p.xyz + lp * I.s.xyz;
+  o.pos = cam.vp * vec4f(wp, 1.0); o.wp = wp; o.n = n; o.lp = lp; o.id = ii;
+  if (I.s.x <= 0.0) { o.pos = vec4f(0.0, 0.0, -2.0, 1.0); }   // leere Instanz verwerfen
+  return o;
+}
+@fragment fn fs(in: VC) -> @location(0) vec4f {
+  let I = inst[in.id];
+  let la = cam.misc.z; let L = normalize(vec3f(cos(la) * 0.7, 0.75, sin(la) * 0.7 + 0.35));
+  let V = normalize(cam.pos.xyz - in.wp);
+  let dif = max(dot(in.n, L), 0.0); let H = normalize(L + V); let spc = pow(max(dot(in.n, H), 0.0), 48.0);
+  let rim = pow(1.0 - abs(dot(in.n, V)), 3.0);
+  var lit = (0.035 + dif * 0.55 + spc * 0.6 + rim * 0.12) * pv(W3_LIGHT);
+  // Kantenleuchten: Abstand zur nächsten Würfelkante in Pixeln (fwidth) → gestochen scharfe Linien
+  let a = abs(in.lp); var e2 = vec2f(1.0);
+  if (abs(in.n.x) > 0.5) { e2 = a.yz; } else if (abs(in.n.y) > 0.5) { e2 = a.xz; } else { e2 = a.xy; }
+  let ed = 1.0 - max(e2.x, e2.y); let fw = fwidth(ed) * 1.5;
+  let edge = 1.0 - smoothstep(0.0, fw + 1e-4, ed);
+  var em = edge * pv(W3_EDGE) * (0.4 + I.s.w);
+  let kind = u32(round(I.c.w));
+  if (kind == 1u && abs(in.n.y) < 0.5) {   // Fenster: Raster auf den Seitenflächen, zufällig an, Snare/Kick heben
+    let wuv = (in.lp.xy * 0.5 + 0.5) * vec2f(4.0, I.s.y * 2.2); let wid = floor(wuv);
+    let on = step(0.62, fract(sin(dot(wid, vec2f(12.9898, 78.233)) + I.p.w * 91.0) * 43758.5453));
+    let wm = step(0.2, fract(wuv.x)) * step(0.3, fract(wuv.y));
+    em += on * wm * (0.35 + I.s.w) * pv(W3_EMIT);
+  } else if (kind == 2u && in.n.z > 0.5) { em += I.s.w * pv(W3_EMIT); }
+  else { em += I.s.w * 0.6 * pv(W3_EMIT) * step(0.5, in.n.y); }
+  let dist = length(cam.pos.xyz - in.wp);
+  let fog = exp(-dist * pv(W3_FOG));
+  let col = (lit * I.c.rgb * 0.5 + em * I.c.rgb) * fog * pv(W3_AMOUNT);
+  return vec4f(col * sys.tint[7].rgb, 1.0);
+}`;
+// Sprites (Attraktor, später Partikel v2): Billboards zur Kamera, additiv, Tiefentest ohne Schreiben
+const WGSL_SPRITE_CS = `${BIND_SP}
+${WGSL_CAM}
+@group(0) @binding(2) var<uniform> cam: Cam;
+@group(0) @binding(3) var<storage, read_write> pts: array<vec4f>;   // xyz Position, w Geschwindigkeit
+@compute @workgroup_size(256) fn step3(@builtin(global_invocation_id) gid: vec3u) {
+  let i = gid.x; if (i >= arrayLength(&pts)) { return; }
+  _ = cam.pos;   // gleiches Bind-Layout wie der Render-Pass
+  var q = pts[i].xyz; let dt = min(sys.dt, 0.033) * (0.9 + pv(W3_REACT) * 0.3 + sys.ek * 1.5 * pv(W3_REACT));
+  // Aizawa ↔ Lorenz je nach Dichte; Parameter atmen mit Bass-Tonhöhe
+  var v = vec3f(0.0);
+  if (pv(W3_DENSITY) < 0.5) {
+    let a = 0.95; let b = 0.7; let c = 0.6 + 0.05 * sys.n2; let d = 3.5; let e = 0.25; let f = 0.1;
+    v = vec3f((q.z - b) * q.x - d * q.y, d * q.x + (q.z - b) * q.y, c + a * q.z - q.z * q.z * q.z / 3.0 - (q.x * q.x + q.y * q.y) * (1.0 + e * q.z) + f * q.z * q.x * q.x * q.x);
+    for (var k = 0; k < 4; k++) { q += v * dt * 0.25; v = vec3f((q.z - b) * q.x - d * q.y, d * q.x + (q.z - b) * q.y, c + a * q.z - q.z * q.z * q.z / 3.0 - (q.x * q.x + q.y * q.y) * (1.0 + e * q.z) + f * q.z * q.x * q.x * q.x); }
+  } else {
+    let s = 10.0; let r = 28.0 + 6.0 * sys.n3; let b = 8.0 / 3.0;
+    for (var k = 0; k < 4; k++) { let p = q * 12.0; v = vec3f(s * (p.y - p.x), p.x * (r - p.z) - p.y, p.x * p.y - b * p.z) / 12.0; q += v * dt * 0.06; }
+  }
+  let h = fract(sin(f32(i) * 12.9898 + sys.time) * 43758.5453);
+  if (length(q) > 8.0 || h < 0.0004) { q = vec3f(fract(sin(f32(i) * 1.1) * 437.5) - 0.5, fract(sin(f32(i) * 2.3) * 437.5) - 0.5, fract(sin(f32(i) * 3.7) * 437.5)) * 0.5; }
+  pts[i] = vec4f(q, length(v));
+}`;
+const WGSL_SPRITE = `${BIND_SP}
+${WGSL_CAM}
+@group(0) @binding(2) var<uniform> cam: Cam;
+@group(0) @binding(3) var<storage, read> pts: array<vec4f>;
+struct VS2 { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) a: f32 };
+@vertex fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VS2 {
+  var C = array<vec2f, 6>(vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, 1.0));
+  let P = pts[ii]; let c = C[vi];
+  let lor = pv(W3_DENSITY) >= 0.5;   // Lorenz liegt um z ≈ 2 (skaliert /12), Aizawa um 0
+  let wp = vec3f(0.0, 2.2, -6.0) + vec3f(P.x, P.z - select(0.3, 2.0, lor), P.y) * select(1.7, 1.5, lor);
+  let sz = 0.012 * (1.0 + sys.ek * pv(W3_REACT));
+  let wp2 = wp + (cam.right.xyz * c.x + cam.up.xyz * c.y) * sz;
+  var o: VS2; o.pos = cam.vp * vec4f(wp2, 1.0); o.uv = c;
+  o.a = (0.35 + min(P.w * 0.15, 1.5)) * pv(W3_AMOUNT) * exp(-length(cam.pos.xyz - wp) * pv(W3_FOG) * 0.5);
+  return o;
+}
+@fragment fn fs(in: VS2) -> @location(0) vec4f { let d = dot(in.uv, in.uv); let g = exp(-d * 4.0) * step(d, 1.0); return vec4f(sys.tint[7].rgb * g * in.a * 0.12, 1.0); }`;
+
+// Kamera-Rig (JS): Orbit / Flug / Kran, Ruck bei Kick, Dolly über die Phrase, harte Schnitte auf der 1
+class CamRig {
+  constructor() { this.ang = 0; this.travel = 0; this.cutSeed = 0; this.lastBar = null; this.sinceCut = 9; this.shake = [0, 0, 0]; this.out = new Float32Array(36); }
+  update(params, dt, clock, ek, kickFresh, bassPitch = 0.5) {
+    const P = k => params[PI[k]], mode = Math.round(P('cm.mode')), sp = P('cm.speed');
+    this.ang += dt * sp * 0.18; this.travel += dt * sp * 3.2; this.sinceCut += dt;
+    const cut = Math.round(P('cm.cut'));
+    if (clock && clock.locked && cut > 0 && clock.barIndex !== this.lastBar) {
+      if (this.lastBar !== null && clock.barIndex % cut === 0) { this.cutSeed++; this.sinceCut = 0; }
+      this.lastBar = clock.barIndex;
+    }
+    const r = n => { const x = Math.sin(this.cutSeed * 127.1 + n * 311.7) * 43758.5453; return x - Math.floor(x); };
+    const ph = clock ? clock.phrasePhase || 0 : 0, dolly = 1 - P('cm.dolly') * 0.35 * ph;
+    const dist = P('cm.dist') * dolly * (0.75 + 0.5 * r(1)), hgt = P('cm.height') * (0.6 + 0.8 * r(2));
+    let pos, tgt;
+    if (mode === 0) {          // Orbit um das Zentrum der Welt
+      const a = this.ang + r(3) * 6.283;
+      tgt = [0, 2.2, -6]; pos = [tgt[0] + Math.sin(a) * dist, hgt, tgt[2] + Math.cos(a) * dist];
+    } else if (mode === 1) {   // Flug: nach vorn (−z), leicht seitlich versetzt je Schnitt
+      const x = (r(4) - 0.5) * dist * 0.3;
+      pos = [x, hgt, -this.travel]; tgt = [x * 0.4 + Math.sin(this.ang * 0.7) * 1.5, hgt * 0.75 + P('cm.tilt') * 3, -this.travel - 10];
+    } else {                   // Kran: langsamer Seitwärtsschwenk über die Welt, Blick schräg nach unten
+      const x = Math.sin(this.ang) * dist * 0.6;
+      pos = [x, hgt + 3, -this.travel * 0.3 + dist * 0.4]; tgt = [x * 0.5, 0.5 + P('cm.tilt') * 3, -this.travel * 0.3 - 6];
+    }
+    // Ruck bei Kick (gedämpfte Feder)
+    if (kickFresh) this.shake = [Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5].map(v => v * P('cm.shake') * 0.35);
+    this.shake = this.shake.map(v => v * Math.exp(-dt * 9));
+    pos = pos.map((v, i) => v + this.shake[i]);
+    const fwd = norm(sub(tgt, pos)), right = norm(cross(fwd, [0, 1, 0])), up = cross(right, fwd);
+    const f = 1 / Math.tan(P('cm.fov') * Math.PI / 360), asp = this.aspect || 16 / 9, n = 0.05, fa = 400;
+    // View (rechtshändig, Blick −z) × Projektion (WebGPU: z 0..1)
+    const V = [right[0], up[0], -fwd[0], 0, right[1], up[1], -fwd[1], 0, right[2], up[2], -fwd[2], 0, -dot(right, pos), -dot(up, pos), dot(fwd, pos), 1];
+    const Pm = [f / asp, 0, 0, 0, 0, f, 0, 0, 0, 0, fa / (n - fa), -1, 0, 0, n * fa / (n - fa), 0];
+    const o = this.out; mul4(Pm, V, o);
+    o.set([...pos, 1], 16); o.set([...right, 0], 20); o.set([...up, 0], 24); o.set([...fwd, 0], 28);
+    o[32] = this.travel; o[33] = ek; o[34] = bassPitch * 6.283; o[35] = this.sinceCut;
+    return o;
+  }
+}
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+function mul4(A, B, out) {   // Spaltenweise (wie WGSL mat4x4f): out = A · B
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += A[k * 4 + r] * B[c * 4 + k]; out[c * 4 + r] = s; }
+}
+
 class Engine {
   async init(canvas, nParticles) {
     if (!navigator.gpu) throw new Error('WebGPU nicht verfügbar (navigator.gpu fehlt)');
@@ -3111,7 +3383,8 @@ class Engine {
       if (err.length) throw new Error(`WGSL ${name}: ` + err.map(e => `${e.lineNum}:${e.linePos} ${e.message}`).join(' | '));
       return m;
     };
-    const [mC, mP, mR, mS, mW, mB, mO, mF, mG, mRd, mWv] = await Promise.all([['compute', WGSL_COMPUTE], ['points', WGSL_POINTS], ['ribbon', WGSL_RIBBON], ['sdf', WGSL_SDF], ['warp', WGSL_WARP], ['bloom', WGSL_BLOOM], ['composite', WGSL_COMP], ['field', WGSL_FIELD], ['gen', WGSL_GEN], ['rd', WGSL_RD], ['wave', WGSL_WAVE]].map(([n, c]) => mk(n, c)));
+    const [mC, mP, mR, mS, mW, mB, mO, mF, mG, mRd, mWv, mWc, mWr, mSc, mSr] = await Promise.all([['compute', WGSL_COMPUTE], ['points', WGSL_POINTS], ['ribbon', WGSL_RIBBON], ['sdf', WGSL_SDF], ['warp', WGSL_WARP], ['bloom', WGSL_BLOOM], ['composite', WGSL_COMP], ['field', WGSL_FIELD], ['gen', WGSL_GEN], ['rd', WGSL_RD], ['wave', WGSL_WAVE],
+      ['world-cs', WGSL_WORLD_CS], ['world', WGSL_WORLD_RS], ['sprite-cs', WGSL_SPRITE_CS], ['sprite', WGSL_SPRITE]].map(([n, c]) => mk(n, c)));
     const add = { color: { srcFactor: 'one', dstFactor: 'one', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one', operation: 'add' } };
     const F16 = 'rgba16float';
     const rp = (m, fs, fmt, vs = 'vsFull', topo = 'triangle-list', blend) => dev.createRenderPipeline({ layout: 'auto', vertex: { module: m, entryPoint: vs },
@@ -3128,6 +3401,14 @@ class Engine {
     this.waveBuf = dev.createBuffer({ size: 2048 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     this.pRd = rp(mRd, 'fs', F16);
     this.pSdf = rp(mS, 'fs', F16); this.pWarp = rp(mW, 'fs', F16); this.pComp = rp(mO, 'fs', this.format);
+    // 3D-Welt (P2.11): MSAA 4×, Tiefenpuffer; Quader opak, Sprites additiv ohne Tiefe-Schreiben
+    const ms = { count: 4 };
+    this.pWorldCS = dev.createComputePipeline({ layout: 'auto', compute: { module: mWc, entryPoint: 'main' } });
+    this.pCube = dev.createRenderPipeline({ layout: 'auto', vertex: { module: mWr, entryPoint: 'vs' }, fragment: { module: mWr, entryPoint: 'fs', targets: [{ format: F16 }] },
+      primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' }, multisample: ms });
+    this.pSpriteCS = dev.createComputePipeline({ layout: 'auto', compute: { module: mSc, entryPoint: 'step3' } });
+    this.pSprite = dev.createRenderPipeline({ layout: 'auto', vertex: { module: mSr, entryPoint: 'vs' }, fragment: { module: mSr, entryPoint: 'fs', targets: [{ format: F16, blend: add }] },
+      primitive: { topology: 'triangle-list' }, depthStencil: { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'less' }, multisample: ms });
     this.pDown0 = rp(mB, 'fsDown0', F16); this.pDown = rp(mB, 'fsDown', F16); this.pUp = rp(mB, 'fsUp', F16, 'vsFull', 'triangle-list', add);
     // Probe: dasselbe Composite in 64×36 rgba8 → Readback für Qualitätscheck (Randomizer, Editor)
     this.pProbe = rp(mO, 'fs', 'rgba8unorm');
@@ -3158,8 +3439,22 @@ class Engine {
     this.bgPoints = bg(this.pPoints, [...this.sp, { buffer: this.partBuf }]);
     this.bgRibbon = bg(this.pRibbon, [...this.sp, { buffer: this.histBuf }]);
     this.bgWave = bg(this.pWave, [...this.sp, { buffer: this.waveBuf }]);
-    this.bgSdf = bg(this.pSdf, this.sp);
+
     this.bgField = bg(this.pField, [...this.sp, { buffer: this.stampBuf }, { buffer: this.histBuf }]);
+    this.camBuf = dev.createBuffer({ size: 144, usage: U.UNIFORM | U.COPY_DST });
+    this.NI = 16384; this.instBuf = dev.createBuffer({ size: this.NI * 48, usage: U.STORAGE });
+    this.NS = CONFIG.engine.sprites || 131072; this.ptsBuf = dev.createBuffer({ size: this.NS * 16, usage: U.STORAGE | U.COPY_DST });
+    { // Attraktor vorwärmen (Aizawa, 160 Schritte), damit die Form sofort steht
+      const a = new Float32Array(this.NS * 4);
+      for (let i = 0; i < this.NS; i++) {
+        let x = (Math.random() - 0.5) * 0.6, y = (Math.random() - 0.5) * 0.6, z = (Math.random() - 0.5) * 0.6; const n = 40 + (i % 120);
+        for (let k = 0; k < n; k++) { const dx = (z - 0.7) * x - 3.5 * y, dy = 3.5 * x + (z - 0.7) * y, dz = 0.6 + 0.95 * z - z * z * z / 3 - (x * x + y * y) * (1 + 0.25 * z) + 0.1 * z * x * x * x; x += dx * 0.02; y += dy * 0.02; z += dz * 0.02; }
+        a[i * 4] = x; a[i * 4 + 1] = y; a[i * 4 + 2] = z;
+      }
+      dev.queue.writeBuffer(this.ptsBuf, 0, a); }
+    this.bgCube = bg(this.pCube, [...this.sp, { buffer: this.camBuf }, { buffer: this.instBuf }]);
+    this.bgSpriteCS = bg(this.pSpriteCS, [...this.sp, { buffer: this.camBuf }, { buffer: this.ptsBuf }]);
+    this.bgSprite = bg(this.pSprite, [...this.sp, { buffer: this.camBuf }, { buffer: this.ptsBuf }]);
     this.sys = new Float32Array(60); this.cur = 0; this.frameN = 0; this.camZ = 0; this.rdCur = 0;
     // GPU-Zeitmessung: Query-Set für bis zu 48 Pässe, Auslesen über einen Ring aus 3 Puffern (kein Warten auf die GPU)
     this.gpuMs = {}; this.gpuTotal = 0; this.tsN = 0;
@@ -3204,20 +3499,25 @@ class Engine {
     if (this.w === w && this.h === h) return;
     this.w = w; this.h = h; this.canvas.width = w; this.canvas.height = h;
     const T = GPUTextureUsage, mkT = (tw, th) => this.dev.createTexture({ size: [Math.max(1, tw | 0), Math.max(1, th | 0)], format: 'rgba16float', usage: T.RENDER_ATTACHMENT | T.TEXTURE_BINDING | T.COPY_SRC });
-    [...(this.fb || []), ...(this.rd || []), ...(this.bl || []), this.inj, this.dry, this.sdf].forEach(t => t && t.destroy());
+    [...(this.fb || []), ...(this.rd || []), ...(this.bl || []), this.inj, this.dry, this.sdf, this.scene, this.sceneMS, this.depthMS].forEach(t => t && t.destroy());
     this.fb = [mkT(w, h), mkT(w, h)]; this.inj = mkT(w, h); this.dry = mkT(w, h); this.sdf = mkT(w / 2, h / 2);
+    this.scene = mkT(w, h); this.scenePrevOn = true;
+    this.sceneMS = this.dev.createTexture({ size: [w, h], format: 'rgba16float', sampleCount: 4, usage: T.RENDER_ATTACHMENT });
+    this.depthMS = this.dev.createTexture({ size: [w, h], format: 'depth24plus', sampleCount: 4, usage: T.RENDER_ATTACHMENT });
     this.rd = [mkT(w / 2, h / 2), mkT(w / 2, h / 2)];
     // Bloom-Mip-Kette: ½, ¼, … (CONFIG.engine.bloomLevels Stufen, mind. 2 px)
     this.bl = []; for (let k = 1; k <= (CONFIG.engine.bloomLevels || 6); k++) { const bw = w >> k, bh = h >> k; if (bw < 2 || bh < 2) break; this.bl.push(mkT(bw, bh)); }
     const v = t => t.createView();
     this.bgRd = this.rd.map(t => this.bg(this.pRd, [...this.sp, this.samp, v(t)]));
     this.bgGen = this.rd.map(t => this.bg(this.pGen, [...this.sp, this.sampR, v(this.histTex), v(t)]));
-    this.bgWarp = this.fb.map(t => this.bg(this.pWarp, [...this.sp, this.samp, v(t), v(this.inj), v(this.sdf)]));
-    this.bgDown0 = this.fb.map(t => this.bg(this.pDown0, [...this.sp, this.samp, v(t), v(this.dry), v(this.sdf)]));
+    this.bgWarp = this.fb.map(t => this.bg(this.pWarp, [...this.sp, this.samp, v(t), v(this.inj), v(this.sdf), v(this.scene)]));
+    this.bgDown0 = this.fb.map(t => this.bg(this.pDown0, [...this.sp, this.samp, v(t), v(this.dry), v(this.sdf), v(this.scene)]));
+    this.bgSdf = this.fb.map(t => this.bg(this.pSdf, [...this.sp, this.samp, v(t)]));
+    this.bgWorldCS = this.fb.map(t => this.bg(this.pWorldCS, [...this.sp, { buffer: this.camBuf }, { buffer: this.instBuf }, this.sampR, v(this.histTex), v(t)]));
     this.bgDown = this.bl.map((t, k) => k ? this.bg(this.pDown, [...this.sp, this.samp, v(this.bl[k - 1])]) : null);
     this.bgUp = this.bl.map((t, k) => k < this.bl.length - 1 ? this.bg(this.pUp, [...this.sp, this.samp, v(this.bl[k + 1])]) : null);
-    this.bgComp = this.fb.map(t => this.bg(this.pComp, [...this.sp, this.samp, v(t), v(this.bl[0]), v(this.palTex), v(this.dry), v(this.sdf)]));
-    this.bgProbe = this.fb.map(t => this.bg(this.pProbe, [...this.sp, this.samp, v(t), v(this.bl[0]), v(this.palTex), v(this.dry), v(this.sdf)]));   // eigenes Layout (layout: 'auto')
+    this.bgComp = this.fb.map(t => this.bg(this.pComp, [...this.sp, this.samp, v(t), v(this.bl[0]), v(this.palTex), v(this.dry), v(this.sdf), v(this.scene)]));
+    this.bgProbe = this.fb.map(t => this.bg(this.pProbe, [...this.sp, this.samp, v(t), v(this.bl[0]), v(this.palTex), v(this.dry), v(this.sdf), v(this.scene)]));   // eigenes Layout (layout: 'auto')
   }
   frame(params, t, dt, hist, stamps, ex) {
     const dev = this.dev, s = this.sys, q = dev.queue;
@@ -3231,7 +3531,8 @@ class Engine {
     // Ebenen-Farben + Trocken-Anteile (P2.10)
     const row = Math.max(0, Math.min(15, Math.round(params[PI['co.palette']])));
     ['g1', 'g2', 'pt', 'sd', 'rb', 'wv', 'fd'].forEach((k, i) => { const o = 28 + i * 4; this.tint(row, params[PI[k + '.tint']], s, o); s[o + 3] = params[PI[k + '.dry']]; });
-    this.tint(row, 0.8, s, 56); s[59] = 1;
+    this.tint(row, params[PI['w3.tint']], s, 56); s[59] = params[PI['w3.dry']];
+    if (ex.cam) q.writeBuffer(this.camBuf, 0, ex.cam);
     // Zeitmessung: jeder Pass bekommt ein Paar Zeitstempel, sofern Platz im Query-Set ist
     const ts = this.hasTs && this.qRead && this.qRead[this.qIdx] && !this.qRead[this.qIdx].busy, labels = [];
     const tw = label => { if (!ts || labels.length >= 48) return undefined; labels.push(label); const k = labels.length - 1; return { querySet: this.qs, beginningOfPassWriteIndex: 2 * k, endOfPassWriteIndex: 2 * k + 1 }; };
@@ -3256,7 +3557,23 @@ class Engine {
     if (params[PI['wv.amount']] > 0.001) { p.setPipeline(this.pWave); p.setBindGroup(0, this.bgWave); p.draw(6, 1023 * Math.max(1, Math.round(params[PI['wv.copies']]))); }
     if (params[PI['fd.amount']] > 0.001 || params[PI['st.amount']] > 0.001) { p.setPipeline(this.pField); p.setBindGroup(0, this.bgField); p.draw(3); }
     p.end();
-    p = pass(this.sdf.createView(), 'clear', 'sdf'); if (params[PI['sd.amount']] > 0.001) { p.setPipeline(this.pSdf); p.setBindGroup(0, this.bgSdf); p.draw(3); } p.end();
+    // 3D-Welt: Instanzen per Compute, dann MSAA-Pass mit Tiefe → scene (aufgelöst)
+    const w3On = params[PI['w3.amount']] > 0.001;
+    if (w3On || this.scenePrevOn) {
+      const ty = Math.round(params[PI['w3.type']]);
+      if (w3On) {
+        const c = enc.beginComputePass({ timestampWrites: tw('3d-welt') });
+        if (ty === 4) { c.setPipeline(this.pSpriteCS); c.setBindGroup(0, this.bgSpriteCS); c.dispatchWorkgroups(Math.ceil(this.NS / 256)); }
+        else { c.setPipeline(this.pWorldCS); c.setBindGroup(0, this.bgWorldCS[this.cur]); c.dispatchWorkgroups(Math.ceil(this.NI / 64)); }
+        c.end();
+      }
+      const p3 = enc.beginRenderPass({ colorAttachments: [{ view: this.sceneMS.createView(), resolveTarget: this.scene.createView(), loadOp: 'clear', clearValue: [0, 0, 0, 1], storeOp: 'discard' }],
+        depthStencilAttachment: { view: this.depthMS.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' }, timestampWrites: tw('3d-welt') });
+      if (w3On && ty === 4) { p3.setPipeline(this.pSprite); p3.setBindGroup(0, this.bgSprite); p3.draw(6, this.NS); }
+      else if (w3On) { p3.setPipeline(this.pCube); p3.setBindGroup(0, this.bgCube); p3.draw(36, this.NI); }
+      p3.end(); this.scenePrevOn = w3On;
+    }
+    p = pass(this.sdf.createView(), 'clear', 'sdf'); if (params[PI['sd.amount']] > 0.001) { p.setPipeline(this.pSdf); p.setBindGroup(0, this.bgSdf[this.cur]); p.draw(3); } p.end();
     const src = this.cur, dst = 1 - src;
     p = pass(this.fb[dst].createView(), 'clear', 'feedback'); p.setPipeline(this.pWarp); p.setBindGroup(0, this.bgWarp[src]); p.draw(3); p.end();
     // Bloom: runter (½ … 1/64), dann additiv wieder hoch
@@ -3439,7 +3756,7 @@ const PALETTES_DEFAULT = PALETTES.map(([n, st]) => [n, st.slice()]);
 const GROUPS = [
   ['g1', 'Generator 1'], ['g2', 'Generator 2'], ['gl', 'Generator-Mischung'], ['wv', 'Wellenform'], ['rd', 'Reaction-Diffusion (Generator «Culture»)'],
   ['ly', 'Bildfokus'], ['fb', 'Feedback / Warp'], ['pt', 'Partikel'], ['sd', 'SDF-Szene'], ['rb', 'Bass-Ribbon'],
-  ['fd', 'Analoge Felder'], ['st', 'Stempel'], ['co', 'Look / Composite'],
+  ['fd', 'Analoge Felder'], ['st', 'Stempel'], ['w3', '3D-Welt'], ['cm', 'Kamera'], ['co', 'Look / Composite'],
 ];
 const GEN_LABELS = { amount: 'Helligkeit', type: 'System (0 Terrain · 1 Matrix · 2 Shards · 3 Slabs · 4 Orbits · 5 Sonar · 6 Streaks · 7 Dots · 8 Filament · 9 Culture · 10 Moiré · 11 Strings · 12 Constellation · 13 Phyllotaxis · 14 Partition · 15 Lightning · 16 Rain · 17 Caustics · 18 Frames · 19 Cipher)',
   scale: 'Grösse', speed: 'Tempo', detail: 'Detail', react: 'Reaktion (Kick/Snare)', angle: 'Winkel', thick: 'Strichstärke', depth: 'Tiefe/Neigung', seed: 'Variante' };
@@ -3456,7 +3773,7 @@ const LABELS = {
   'fb.mirror': 'Spiegel', 'fb.tunnel': 'Tunnel', 'fb.blur': 'Weichheit', 'fb.sharpen': 'Schärfe', 'fb.glitch': 'Glitch-Bänder', 'fb.hue': 'Farbdrift',
   'pt.amount': 'Menge/Helligkeit', 'pt.flow': 'Flow', 'pt.flowScale': 'Flow-Massstab', 'pt.drag': 'Trägheit', 'pt.attract': 'Anziehung', 'pt.shape': 'Form (Ring/Linie/Gitter/Lissajous/Attraktor)',
   'pt.size': 'Grösse', 'pt.orbit': 'Umlauf', 'pt.burst': 'Burst', 'pt.shear': 'Scherung', 'pt.wobble': 'Wobble',
-  'sd.amount': 'Helligkeit', 'sd.scene': 'Szene (Tunnel/Monolith/Gitter/Fraktal/Blob/Gates)', 'sd.speed': 'Kamera-Tempo', 'sd.twist': 'Verdrillung', 'sd.displace': 'Verformung', 'sd.rep': 'Wiederholung',
+  'sd.amount': 'Helligkeit', 'sd.scene': 'Szene (Tunnel/Monolith/Gitter/Fraktal/Blob/Gates/Halle/Chrom)', 'sd.speed': 'Kamera-Tempo', 'sd.twist': 'Verdrillung', 'sd.displace': 'Verformung', 'sd.rep': 'Wiederholung',
   'sd.roll': 'Kamera-Neigung', 'sd.pulse': 'Puls', 'sd.glow': 'Glühen',
   'rb.amount': 'Helligkeit', 'rb.mode': 'Form (Ring/Linie/Lissajous)', 'rb.radius': 'Radius/Höhe', 'rb.amp': 'Ausschlag', 'rb.width': 'Strichstärke', 'rb.spin': 'Drehung',
   'fd.amount': 'Helligkeit', 'fd.type': 'Typ (Scan/Barcode/Halbton/Höhenlinien)', 'fd.density': 'Dichte', 'fd.warp': 'Bass-Verformung', 'fd.speed': 'Tempo', 'fd.thick': 'Strichstärke',
@@ -3466,6 +3783,10 @@ const LABELS = {
   'co.vignette': 'Vignette', 'co.invert': 'Invertieren', 'co.flash': 'Flash', 'co.slice': 'Slice-Glitch', 'co.scan': 'Scanlines', 'co.weave': 'Gate-Weave', 'co.flicker': 'Flicker',
   'co.halation': 'Halation', 'co.jitter': 'Zeilen-Jitter', 'co.dust': 'Staub/Kratzer',
   'co.mono': 'Mono (1 = Gradient-Map wie bisher, 0 = echte Farben)', 'co.sat': 'Sättigung (Farbweg)',
+  'w3.amount': 'Helligkeit', 'w3.type': 'Welt (0 Skyline · 1 LED-Wand · 2 Monolith-Halle · 3 Voxel-Feld · 4 Attraktor)', 'w3.density': 'Dichte / Variante', 'w3.react': 'Reaktion',
+  'w3.edge': 'Kantenleuchten', 'w3.emit': 'Emission (Fenster/Bildschirm)', 'w3.light': 'Licht', 'w3.fog': 'Nebel', 'w3.tint': 'Farbe (Position in der Palette)', 'w3.dry': 'Trocken (am Feedback vorbei)', 'w3.hide2d': '2D-Ebenen ausblenden (nur Quelle)', 'sd.lit': 'Licht, Schatten, Spiegelung',
+  'cm.mode': 'Kamera (0 Orbit · 1 Flug · 2 Kran)', 'cm.speed': 'Tempo', 'cm.dist': 'Abstand', 'cm.height': 'Höhe', 'cm.fov': 'Brennweite (FOV °)', 'cm.tilt': 'Neigung',
+  'cm.shake': 'Ruck bei Kick', 'cm.cut': 'Schnitt alle n Takte (0 = aus)', 'cm.dolly': 'Dolly über die Phrase',
 };
 // P2.10: Farbe/Trocken-Anteil für jede Ebene
 for (const k of ['g1', 'g2', 'pt', 'sd', 'rb', 'wv', 'fd']) { LABELS[k + '.tint'] = 'Farbe (Position in der Palette)'; LABELS[k + '.dry'] = 'Trocken (am Feedback vorbei)'; }
@@ -3716,7 +4037,7 @@ async function checkedRandom(ctx, tag) {
 const $ = id => document.getElementById(id);
 const gfx = $('gfx'), dbgCv = $('dbg'), startEl = $('start'), hud = $('hud'), msg = $('msg'), devSel = $('dev');
 const overlay = new Overlay(dbgCv);
-const src = new Sources(), director = new Director(PRESETS, CONFIG.director), stamps = new Stamps();
+const src = new Sources(), director = new Director(PRESETS, CONFIG.director), stamps = new Stamps(), rig = new CamRig(); let lastCkRig = 0;
 let intensity = 1; try { intensity = +(localStorage.getItem('qzb.intensity') || 1) || 1; } catch (e) {}
 const setIntensity = v => { intensity = Math.max(0.25, Math.min(4, v)); $('int').value = intensity; $('intV').textContent = intensity.toFixed(2); try { localStorage.setItem('qzb.intensity', intensity); } catch (e) {} };
 const hist = new Float32Array(256); let histPos = 0, histMean = 0, rndCount = 0;
@@ -3901,10 +4222,12 @@ function loop(ts) {
     histTex[o] = u8(src.env('kick', now)); histTex[o + 1] = u8(src.env('snare', now)); histTex[o + 2] = u8(src.env('hat', now)); histTex[o + 3] = u8(src.v.bassLfo ?? 0.5);
   }
   const ck = bus.clock, since = k => src.last[k] !== undefined ? Math.max(0, now - src.last[k]) : 9;
+  rig.aspect = renderer ? renderer.w / renderer.h : 16 / 9;
+  const camOut = rig.update(params, dt, ck, src.env('kick', now), evCount.kick !== lastCkRig, src.v.bassPitch ?? 0.5); lastCkRig = evCount.kick;
   if (renderer) renderer.frame(params, now, dt, hist, stamps.buf, { intensity, bassPitch: src.v.bassPitch ?? 0.5, bassLfoBi: src.v.bassLfoBi || 0,
     beat: ck.beatPos, bar: ck.barIndex + ck.barPhase, rph: ck.barPhase, bdur: 240 / (ck.bpm || 174), lfo: src.v.bassLfo ?? 0.5,
     ek: src.env('kick', now), es: src.env('snare', now), eh: src.env('hat', now), ck: evCount.kick, cs: evCount.snare, ch: evCount.hat,
-    tk: since('kick'), ts: since('snare'), head: histHead - 1 + histAcc, histTex,
+    tk: since('kick'), ts: since('snare'), head: histHead - 1 + histAcc, histTex, cam: camOut,
     wave: params[PI['wv.amount']] > 0.001 ? captureWave(params[PI['wv.zoom']], Math.round(params[PI['wv.mode']]) !== 1) : null });
   adapt(dt);
   const lat = (srcKind === 'LIVE' ? (ac.baseLatency || 0) : outLat) * 1000 + CONFIG.batchBlocks * CONFIG.blockSize / ac.sampleRate * 1000;
