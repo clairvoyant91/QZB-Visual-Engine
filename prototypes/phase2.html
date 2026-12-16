@@ -180,7 +180,10 @@ const CONFIG = {
     timeOffsetMs: -4,      // Detektionslatenz der Filterbank kompensieren (gemessen am Testsignal)
     classifyBlocks: 6,          // Merkmale über n Blöcke nach dem Peak sammeln (4 × 2.7 ms)
   },
-  tempo: { windowSec: 6, updateSec: 0.5, minStrength: 0.12, lockStrength: 0.2, jumpConfirm: 3, unstableMs: 15, shortSec: 3, fastLock: false },
+  tempo: { windowSec: 6, updateSec: 0.5, minStrength: 0.12, lockStrength: 0.2, jumpConfirm: 3, unstableMs: 15, shortSec: 3, fastLock: false,
+    // P2.15 früher Lock bei gefilterten Intros: reicht es noch nicht für minDrums Kick/Snare, darf ein klarer Hat-Puls im DnB-Tempo-Fenster
+    // das Raster setzen (Einschätzung: Phase kann um ½ Beat daneben liegen, bis Drums kommen – dann korrigiert der Kamm per Grid-Jump)
+    hatLock: { minHats: 14, minStrength: 0.25, bpmLo: 168, bpmHi: 180 } },
   phase: { pllGain: 0.12, freqGain: 0.004, freqWindow: 0.06, window: 0.15, combSec: 4, combResetBeats: 0.12, shortCombSec: 1.4, shortPeak: 2.2, shortRatio: 3.3, shortConfirm: 2, minDrums: 8 },
   // Merkmale aus dem Leistungs-Zuwachs ΔP je Band (Fenster 16 ms nach Onset), als Band-Verhältnisse in dB:
   //   f0 = kickBody/snareBody, f1 = snareBody/snareCrack, f2 = snareCrack/hats, f3 = Pegel relativ zum Running-Max, f4 = kickClick/kickBody
@@ -190,7 +193,10 @@ const CONFIG = {
   // ghostDb: Snare-Gewicht im Pattern = 1 bis 3 dB unter der lautesten Snare, 0 ab ghostDb darunter (Ghost)
   classify: { wBC: 1.0, wKS: 0.3, bias: 8, priorDb: 4, ghostDb: 12, minRelDb: -19, hatMaxCrackHat: -8, bassMaxClick: -28, bassMaxRel: -10, kickMinHf: -20,
     // v2: Fingerabdrücke pro Track (gelernt auf 1 = Kick, 2/4 = Snare mit Körper, übrige 16tel ohne Körper = Hat)
-    tpl: { minBars: 4, stableBars: 8, minN: 8, rate: 0.04, minSd: 4, snareMinBody: -18, hatMaxBody: -20, priorOne: 2, priorBack: 2.5, priorOff: 0.5, hatExtraDb: 6, oneMinLow: -30, oneMinClick: -22 } },
+    tpl: { minBars: 4, stableBars: 8, minN: 8, rate: 0.04, minSd: 4, snareMinBody: -18, hatMaxBody: -20, priorOne: 2, priorBack: 2.5, priorOff: 0.5, hatExtraDb: 6, oneMinLow: -30, oneMinClick: -22 },
+    // Drum-Präsenz (P2.15): ausserhalb des Drops und ohne Hat/Snare in den letzten `bars` Takten (Breakdown, Pads, Intro) braucht ein Kick
+    // mehr Pegel (minRel dB) und mehr Click (kickMinHf + extraHfDb) – gegen Kick-Fehltreffer auf Bass-Noten und Pads
+    noDrums: { bars: 2, minRel: -8, extraHfDb: 6 } },
   pattern: { alpha: 0.5, confirmBars: 1 },
   // Takt-Grammatik (v3): die 1 ohne Kick/Snare-Labels finden. Laute Drum-Onsets der letzten `bars` Takte auf den 4 Beats:
   // Snare = zwei Beats im Abstand 2, fast jeder Takt belegt, GLEICHER Klang (Form-Abstand < dist, Amplitudenverhältnis); Kick = Beat davor/danach,
@@ -239,6 +245,14 @@ const CONFIG = {
     physRes: [512, 288], agents: 262144,   // Physarum: Spur-Raster und Agenten (RTX-Klasse: 1048576)
     sprites: 131072,       // Attraktor-Punkte (3D-Welt Typ 4)
     dither: true,          // Dithering gegen Banding in dunklen Verläufen (Schwarz bleibt schwarz)
+  },
+  // P2.15 Musik-Merkmale aus dem FFT des Hauptthreads (für Visuals, nicht für das Raster)
+  music: {
+    riserGain: 3,          // Trend von Centroid (Oktaven/s) + Hochton-Energie (Dekaden/s) → 0..1
+    impactFlux: 4,         // Impact: Flux über diesem Vielfachen des 2-s-Mittels, dazu Höhen und Sub gleichzeitig
+    impactHoldSec: 4,      // Mindestabstand zweier Impacts
+    keySec: 8,             // Chroma-Mittelung für die Tonart
+    keyConfirm: 4,         // so viele Auswertungen (je 0.5 s) muss eine neue Tonart vorn liegen
   },
   // P2.13 Dramaturgie: Strobe-Grammatik, Impact, Pre-Drop-Blackout, Übergänge
   dramaturgy: {
@@ -731,6 +745,11 @@ class Analyzer {
     // Kick braucht einen Transienten über 2 kHz (Click oder Crack). Reiner Low-/Low-Mid-Anstieg = Bass-/808-Note, ausser
     // das gelernte Pattern kennt hier sicher einen Kick (die 1 im laufenden Drop).
     if (type === 'kick' && Math.max(x[1], x[3]) < C.kickMinHf && !(isOne && this.pat.K[sl16] > 0.6)) { release(); this._emit('bass', p.t, p.s, { f }); return; }
+    if (type === 'kick' && this.state !== 'DROP' && C.noDrums) {
+      const span = C.noDrums.bars * 4 * (this.P || 0.345);
+      const drums = this.recent.some(e => e.t > p.t - span && e.t < p.t - 0.02 && (e.type === 'hat' || e.type === 'snare' || e.type === 'breakSnare'));
+      if (!drums && (rel < C.noDrums.minRel || Math.max(x[1], x[3]) < C.kickMinHf + C.noDrums.extraHfDb)) { release(); this._emit('bass', p.t, p.s, { f }); return; }
+    }
     const ev = type === 'snare' && this.locked && !main ? 'breakSnare' : type;
     // Wurde dieser Treffer schon vorhergesagt? Dann nicht doppelt senden.
     const pm = this.cfg.predict.matchMs / 1000;
@@ -1041,8 +1060,10 @@ class Analyzer {
     this.conf = Math.min(1, best / 0.25);
     const held = this.t < this.holdUntil;
     // Ohne genug Drums (Breakdown) läuft die Clock frei weiter
-    let drums = 0; for (const e of this.recent) if (e.t > this.t - cfg.phase.combSec && e.type !== 'hat') drums++;
-    if (drums < cfg.phase.minDrums) return;
+    let drums = 0, hats = 0; for (const e of this.recent) if (e.t > this.t - cfg.phase.combSec) { if (e.type !== 'hat') drums++; else hats++; }
+    const HL = cfg.tempo.hatLock;
+    const hatLock = !this.locked && HL && hats >= HL.minHats && best >= HL.minStrength && bestB >= HL.bpmLo && bestB <= HL.bpmHi;
+    if (drums < cfg.phase.minDrums && !hatLock) return;
     if (!this.locked) { if (best < cfg.tempo.lockStrength) return; this._setBpm(bestB); }
     else if (Math.abs(bestB - this.bpm) < (unstable ? 0.4 : 1)) { this.candN = 0; }   // Feinkorrektur macht der PLL
     else if (!held) {
@@ -1658,7 +1679,9 @@ const PARAMS = [
   ['dr.impact', 0, 1, 0.8, [0.4, 1]],
   ['dr.tension', 0, 1, 0.6, [0.3, 1]],
   ['dr.blackout', 0, 1, 0.8, [0.5, 1]],
-  ['dr.trans', 0, 5, 5, [0, 5], 1],   // P2.11 Raymarcher mit Licht/Schatten/AO/Spiegelung (Szenen 6 Halle, 7 Chrom); mit sd.dry ≈ 1 nutzen   // 2D-Ebenen im Bild ausblenden (z. B. LED-Wand: das 2D-Bild ist nur noch Quelle für die Würfel)
+  ['dr.trans', 0, 5, 5, [0, 5], 1],
+  // P2.15 Tonart → Farbe: dreht den Farbton des Farb-Wegs um die Position der Tonart im Quintenzirkel (0 = aus)
+  ['co.keyHue', 0, 1, 0, [0, 0]],   // P2.11 Raymarcher mit Licht/Schatten/AO/Spiegelung (Szenen 6 Halle, 7 Chrom); mit sd.dry ≈ 1 nutzen   // 2D-Ebenen im Bild ausblenden (z. B. LED-Wand: das 2D-Bild ist nur noch Quelle für die Würfel)
   // Kamera (P2.11): 0 Orbit · 1 Flug · 2 Kran; Schnitt alle n Takte auf der 1 (0 = aus); Ruck bei Kick; Dolly über die Phrase
   ['cm.mode', 0, 2, 1, [0, 2], 1],
   ['cm.speed', -3, 3, 1, [0.3, 1.6]],
@@ -1707,10 +1730,12 @@ const SOURCES = {
   beat: 'Beat-Rampe', beatBi: 'Beat-Sinus', bar: 'Takt-Rampe', barBi: 'Takt-Sinus', phrasePos: 'Phrasen-Rampe', grid: 'Puls auf jedem Beat', back: 'Puls auf Backbeat', one: 'Puls auf der 1',
   // Zustand
   sDrop: 'Zustand Drop', sBreak: 'Zustand Breakdown', sBuild: 'Zustand Build', buildProg: 'Build-Fortschritt', halftime: 'Halftime',
+  // P2.15 Musik-Merkmale (Hauptthread, aus dem FFT): Riser, Impact, Tonart, Bass-Helligkeit
+  riser: 'Riser (Noise/Sweep steigt)', impact: 'Impact (Crash/Einschlag)', keyHue: 'Tonart (Quintenzirkel 0…1)', bassBright: 'Bass-Helligkeit (Obertöne)',
   // Zufall
   rndBar: 'Zufall pro Takt', rndPhrase: 'Zufall pro Phrase',
 };
-const ENV_DECAY = { kick: 0.16, snare: 0.12, breakSnare: 0.08, hat: 0.05, bass: 0.12, hit: 0.12, fill: 0.8, drop: 1.2, phrase: 0.6, bassNote: 0.35, bassUp: 0.35, bassDown: 0.35, stab: 0.2 };
+const ENV_DECAY = { impact: 0.5, kick: 0.16, snare: 0.12, breakSnare: 0.08, hat: 0.05, bass: 0.12, hit: 0.12, fill: 0.8, drop: 1.2, phrase: 0.6, bassNote: 0.35, bassUp: 0.35, bassDown: 0.35, stab: 0.2 };
 // Quellen, die im Breakdown gedämpft werden (harte Hits + Raster-Pulse)
 const REACT_SOURCES = new Set(['backSnare', 'oneKick', 'kick', 'snare', 'breakSnare', 'hat', 'bass', 'hit', 'fill', 'phrase', 'grid', 'back', 'one', 'stab', 'bassNote', 'bassUp', 'bassDown']);
 // Stempel-Typen (Index im Shader)
@@ -2017,14 +2042,14 @@ const PRESETS = [
       'co.palette': 0, 'co.bloom': 0.6, 'co.contrast': 1.35, 'co.exposure': 0.9, 'co.vignette': 1.4, 'co.grain': 0.12 },
     mods: [['buildProg', 'fb.zoom', 0.02, { c: 'sq' }], ['buildProg', 'sd.speed', 3, { c: 'sq' }], ['buildProg', 'fb.rot', 0.015, { c: 'sq' }],
       ['buildProg', 'pt.size', -0.35], ['buildProg', 'co.exposure', 0.6, { c: 'sq' }], ['buildProg', 'fb.decay', 0.05, { c: 'sq' }],
-      ['hit', 'co.exposure', 0.35], ['fill', 'co.flash', 0.5], ['buildProg', 'co.chroma', 0.01]] },
+      ['hit', 'co.exposure', 0.35], ['fill', 'co.flash', 0.5], ['buildProg', 'co.chroma', 0.01], ['riser', 'fb.zoom', 0.01, { c: 'sq' }]] },
   // ---- P2.14: Presets für die neuen Systeme, nach Stilfamilie (family). Ohne family = 'grime' (alle bisherigen).
   // Der Director bleibt pro Track (CONFIG.director.familyDrops Drops) in einer Familie.
   // Familie «neon»: Farbe statt Gradient-Map, Laser im Dunst
   { name: 'Neon Rain', tags: ['drop'], family: 'neon', base: {
       'g1.amount': 0.9, 'g1.type': 16, 'g1.scale': 1.1, 'g1.speed': 1.2, 'g1.detail': 0.6, 'g1.react': 1.2, 'g1.tint': 0.55, 'g1.dry': 0.4,
       'lz.amount': 0.9, 'lz.type': 0, 'lz.count': 10, 'lz.spread': 0.55, 'lz.speed': 0.5, 'lz.chase': 1, 'lz.tint': 0.85, 'ly.x': 0.35,
-      'fb.decay': 0.84, 'fb.blur': 0.25, 'co.mono': 0, 'co.palette': 8, 'co.bloom': 1.1, 'co.contrast': 1.3, 'co.grain': 0.08, 'co.sat': 1.2, 'dr.strobe': 0.35, 'dr.trans': 2 },
+      'fb.decay': 0.84, 'fb.blur': 0.25, 'co.mono': 0, 'co.palette': 8, 'co.bloom': 1.1, 'co.contrast': 1.3, 'co.grain': 0.08, 'co.sat': 1.2, 'co.keyHue': 1, 'dr.strobe': 0.35, 'dr.trans': 2 },
     mods: [['kick', 'co.exposure', 0.5], ['snare', 'lz.spread', 0.25, { d: 0.2 }], ['bassLfoBi', 'ly.x', 0.06, { sm: 0.08 }], ['hat', 'g1.react', 0.4]],
     stamps: { snare: ['bar', 0.01, 0.15] },
     calm: { 'lz.amount': 0.3, 'lz.chase': 0, 'lz.speed': 0.15, 'g1.speed': 0.4, 'fb.decay': 0.95, 'co.exposure': 1.1 },
@@ -2033,14 +2058,14 @@ const PRESETS = [
       'lz.amount': 1.9, 'lz.type': 1, 'lz.count': 12, 'lz.spread': 0.7, 'lz.speed': 0.8, 'lz.width': 0.2, 'lz.haze': 0.75, 'lz.chase': 2, 'lz.tint': 0.95, 'lz.y': -1,
       'g1.amount': 0.45, 'g1.type': 15, 'g1.react': 1.5, 'g1.tint': 0.7, 'g1.dry': 0.6,
       'fb.decay': 0.8, 'co.mono': 0, 'co.palette': 14, 'co.bloom': 1.5, 'co.exposure': 2.2, 'co.contrast': 1.35, 'co.grain': 0.06, 'dr.strobe': 0.5, 'dr.trans': 3 },
-    mods: [['kick', 'lz.width', 0.25, { d: 0.12 }], ['bassLfoBi', 'lz.spread', 0.2, { sm: 0.1 }], ['snare', 'co.chroma', 0.008]],
+    mods: [['kick', 'lz.width', 0.25, { d: 0.12 }], ['bassLfoBi', 'lz.spread', 0.2, { sm: 0.1 }], ['snare', 'co.chroma', 0.008], ['riser', 'lz.speed', 1.2], ['impact', 'co.exposure', 1]],
     stamps: {},
     calm: { 'lz.amount': 0.4, 'lz.chase': 0, 'lz.speed': 0.2, 'g1.amount': 0.2, 'co.exposure': 1.1 },
     build: { 'lz.chase': 1, 'lz.speed': 1.6 } },
   { name: 'Caustic Glass', tags: ['drop'], family: 'neon', base: {
       'g1.amount': 0.55, 'g1.type': 17, 'g1.scale': 1.2, 'g1.speed': 0.6, 'g1.react': 1, 'g1.tint': 0.6, 'g1.dry': 0.3,
       'g2.amount': 0.35, 'g2.type': 10, 'g2.tint': 0.9, 'gl.blend': 2,
-      'fb.decay': 0.8, 'fb.flow': 0.003, 'fb.blur': 0.3, 'co.mono': 0, 'co.palette': 12, 'co.bloom': 0.7, 'co.exposure': 1.1, 'co.contrast': 1.25, 'co.sat': 1.1, 'ly.y': -0.15, 'dr.trans': 4 },
+      'fb.decay': 0.8, 'fb.flow': 0.003, 'fb.blur': 0.3, 'co.mono': 0, 'co.palette': 12, 'co.bloom': 0.7, 'co.exposure': 1.1, 'co.contrast': 1.25, 'co.sat': 1.1, 'co.keyHue': 1, 'ly.y': -0.15, 'dr.trans': 4 },
     mods: [['bassLfo', 'g1.detail', 0.4, { sm: 0.1 }], ['kick', 'co.exposure', 0.45], ['snare', 'g2.amount', 0.4, { d: 0.15 }], ['bassPitch', 'co.palShift', 0.08, { sm: 0.3 }]],
     stamps: {},
     calm: { 'g2.amount': 0, 'g1.speed': 0.2, 'fb.decay': 0.95, 'co.exposure': 1.1 },
@@ -2063,7 +2088,7 @@ const PRESETS = [
       'w3.amount': 1.4, 'w3.type': 0, 'w3.density': 0.6, 'w3.edge': 1.4, 'w3.emit': 2.2, 'w3.light': 1.5, 'w3.fog': 0.06, 'w3.tint': 0.85, 'w3.dry': 1,
       'cm.mode': 1, 'cm.speed': 1, 'cm.height': 1.6, 'cm.cut': 4, 'cm.shake': 0.6,
       'fb.decay': 0.75, 'co.mono': 0, 'co.palette': 15, 'co.bloom': 1.2, 'co.exposure': 2.6, 'co.contrast': 1.25, 'co.grain': 0.09, 'co.halation': 0.3, 'dr.trans': 2 },
-    mods: [['kick', 'w3.edge', 0.8, { d: 0.12 }], ['energy', 'cm.speed', 0.8], ['snare', 'w3.emit', 0.6, { d: 0.15 }]],
+    mods: [['kick', 'w3.edge', 0.8, { d: 0.12 }], ['energy', 'cm.speed', 0.8], ['snare', 'w3.emit', 0.6, { d: 0.15 }], ['riser', 'cm.speed', 1.5]],
     stamps: {},
     calm: { 'cm.speed': 0.3, 'cm.cut': 0, 'w3.edge': 0.4, 'co.exposure': 1.1 }, build: { 'cm.speed': 2.2, 'cm.cut': 1 } },
   { name: 'Voxel Sea', tags: ['drop'], family: 'chrome', base: {
@@ -2085,7 +2110,7 @@ const PRESETS = [
   { name: 'Ink', tags: ['drop'], family: 'organic', base: {
       'sm.amount': 1, 'sm.type': 0, 'sm.react': 1.2, 'sm.stir': 0.7, 'sm.swirl': 0.5, 'sm.tint': 0.7, 'sm.dry': 0.85,
       'pt.amount': 0.45, 'pt.streak': 0.7, 'pt.psize': 1.2, 'pt.fluid': 1.4, 'pt.shape': 4, 'pt.tint': 0.95,
-      'fb.decay': 0.8, 'co.mono': 0, 'co.palette': 12, 'co.bloom': 0.7, 'co.contrast': 1.3, 'co.grain': 0.08, 'dr.trans': 4 },
+      'fb.decay': 0.8, 'co.mono': 0, 'co.palette': 12, 'co.bloom': 0.7, 'co.contrast': 1.3, 'co.grain': 0.08, 'co.keyHue': 0.5, 'dr.trans': 4 },
     mods: [['bassLfo', 'sm.stir', 0.6, { sm: 0.1 }], ['snare', 'co.exposure', 0.35], ['energy', 'pt.amount', 0.3]],
     stamps: {},
     calm: { 'sm.react': 0.4, 'sm.stir': 0.4, 'pt.amount': 0.15, 'co.exposure': 1.1 }, build: { 'sm.stir': 1.4, 'sm.swirl': 0.9 } },
@@ -2099,7 +2124,7 @@ const PRESETS = [
       'sm.amount': 1.1, 'sm.type': 2, 'sm.react': 1.2, 'sm.stir': 1, 'sm.swirl': 0.6, 'sm.fade': 0.975, 'sm.tint': 0.85, 'sm.dry': 0.7,
       'pt.amount': 0.5, 'pt.streak': 0.5, 'pt.fluid': 1.8, 'pt.shape': 1, 'pt.flow': 1.5, 'pt.tint': 1,
       'fb.decay': 0.86, 'fb.shiftY': 0.002, 'co.mono': 0, 'co.palette': 11, 'co.bloom': 0.9, 'co.contrast': 1.3, 'co.grain': 0.12, 'co.halation': 0.4, 'ly.x': -0.3, 'dr.trans': 4 },
-    mods: [['kick', 'co.exposure', 0.4], ['bassLfoBi', 'ly.x', 0.08, { sm: 0.1 }], ['snare', 'pt.burst', 2]],
+    mods: [['kick', 'co.exposure', 0.4], ['bassLfoBi', 'ly.x', 0.08, { sm: 0.1 }], ['snare', 'pt.burst', 2], ['bassBright', 'sm.stir', 0.8, { sm: 0.1 }]],
     stamps: {},
     calm: { 'sm.react': 0.4, 'pt.amount': 0.2, 'co.exposure': 1.1 }, build: { 'sm.stir': 1.8, 'pt.flow': 3 } },
   { name: 'Strange Attractor', tags: ['drop'], family: 'organic', base: {
@@ -2150,6 +2175,7 @@ const MOD_POOL = [
   ['harm', 'rb.amp', [0.15, 0.4]], ['harm', 'sd.displace', [0.2, 0.6]], ['sub', 'co.vignette', [-0.6, -0.2]], ['hat', 'fb.wave', [0.002, 0.006]], ['hat', 'co.grain', [0.02, 0.06]],
   ['bassLfo', 'fd.warp', [0.6, 1.5]], ['bassPitch', 'fd.density', [30, 80], { sm: 0.15 }], ['bassPitch', 'ly.y', [0.1, 0.3], { sm: 0.15 }], ['snare', 'fd.tear', [0.5, 1], { d: 0.12 }],
   ['hat', 'fd.flicker', [0.2, 0.5], { d: 0.04 }], ['harm', 'fd.thick', [0.08, 0.25]], ['hat', 'co.jitter', [0.2, 0.5]],
+  ['riser', 'co.chroma', [0.004, 0.012]], ['bassBright', 'g1.detail', [0.2, 0.6], { sm: 0.1 }], ['impact', 'co.exposure', [0.6, 1.2]],
   ['snare', 'fb.mosh', [0.3, 0.8], { d: 0.15 }], ['kick', 'fb.smear', [0.2, 0.5], { d: 0.15 }], ['bassLfoBi', 'g1.angle', [0.03, 0.1], { sm: 0.1 }], ['energy', 'g1.speed', [0.3, 1]],
   ['bassLfo', 'g1.detail', [0.2, 0.5]], ['harm', 'g1.amount', [0.2, 0.5]], ['hat', 'g2.amount', [0.1, 0.3], { d: 0.05 }], ['bassNote', 'g1.angle', [0.15, 0.4], { d: 0.5 }], ['fill', 'co.flash', [0.3, 0.8]], ['drop', 'co.flash', [0.8, 1.4]], ['phrase', 'co.palShift', [-0.15, 0.15]], ['energy', 'sd.speed', [0.5, 2]], ['rndBar', 'fb.rot', [-0.004, 0.004]],
 ];
@@ -2161,7 +2187,7 @@ const MOD_POOL = [
 class Sources {
   constructor() { this.v = {}; this.last = {}; this.st = { DROP: 0, BREAKDOWN: 0, BUILD: 0, INIT: 1 }; this.rb = 0; this.rp = 0; this.lastBar = null; this.lastPhrase = null; this.ht = 0; }
   event(e) {
-    const t = e.t, m = { kick: ['kick', 'hit'], snare: ['snare', 'hit'], breakSnare: ['breakSnare'], hat: ['hat'], bass: ['bass'], fill: ['fill'], drop: ['drop'], phraseStart: ['phrase'], stab: ['stab'],
+    const t = e.t, m = { kick: ['kick', 'hit'], snare: ['snare', 'hit'], breakSnare: ['breakSnare'], hat: ['hat'], bass: ['bass'], fill: ['fill'], drop: ['drop'], phraseStart: ['phrase'], stab: ['stab'], impact: ['impact'],
       bassNote: ['bassNote', e.dir > 0 ? 'bassUp' : e.dir < 0 ? 'bassDown' : 'bassNote'] }[e.type];
     if (m) for (const k of m) this.last[k] = t;
   }
@@ -2172,6 +2198,7 @@ class Sources {
     v.harm = c.harm || 0; v.bassLfo = c.bassLfo ?? v.harm; v.bassLfoBi = v.bassLfo * 2 - 1;
     if (c.bassPitchOk) v.bassPitch = c.bassPitch; else v.bassPitch = v.bassPitch ?? 0.5;   // letzte gültige Tonhöhe halten
     v.energy = Math.min(1, c.energyLong || 0); v.width = c.width; v.bright = Math.min(1, (c.centroid || 0) / 8000);
+    v.riser = c.riser || 0; v.keyHue = c.keyHue ?? 0; v.bassBright = c.bassBright || 0;
     // Raster-Quellen (latenzfrei)
     const P = 60 / ck.bpm, ok = ck.locked ? 1 : 0, ph = ck.beatPhase, sec = ph * P;
     v.beat = ph; v.beatBi = Math.sin(2 * Math.PI * ph); v.bar = ck.barPhase; v.barBi = Math.sin(2 * Math.PI * ck.barPhase); v.phrasePos = ck.phrasePhase;
@@ -2340,6 +2367,11 @@ function randomPreset(tag = 'drop', seed = Math.random() * 1e9 | 0) {
   base['gl.blend'] = 0;
   if (base['g1.amount'] > 0.8 && r() < 0.3) { base['g2.amount'] = lerp(0.7, 1.1, r()); base['gl.blend'] = 1 + Math.floor(r() * 3); }   // Maske/Differenz/Stanze
   base['wv.amount'] = r() < 0.18 ? lerp(0.6, 1.2, r()) : 0;
+  // P2.14: neue Systeme – Laser als Beigabe, Simulation oder 3D-Welt gelegentlich als Hauptsystem
+  if (r() < 0.2) { base['lz.amount'] = lerp(0.5, 1.2, r()); base['lz.type'] = Math.floor(r() * 4); base['lz.chase'] = Math.floor(r() * 5); }
+  const lead2 = r();
+  if (lead2 < 0.1) { base['sm.amount'] = lerp(0.8, 1.3, r()); base['sm.type'] = Math.floor(r() * 3); base['g1.amount'] *= 0.3; }
+  else if (lead2 < 0.2) { base['w3.amount'] = lerp(1, 1.4, r()); base['w3.type'] = [0, 2, 3, 4][Math.floor(r() * 4)]; base['g1.amount'] *= 0.3; base['co.exposure'] = lerp(1.6, 2.4, r()); }
   if (base['g2.amount'] && base['g2.type'] === base['g1.type']) base['g2.type'] = (base['g1.type'] + 3) % 10;
   if (base['g1.amount'] > 0.8) {   // Generator führt: scharf (wenig Nachleuchten), Felder nur als Beigabe, Belichtung zurückhaltend
     if (base['g1.type'] !== 8 && base['g1.type'] !== 9) base['fb.decay'] = lerp(0.6, 0.86, r());
@@ -2860,6 +2892,8 @@ fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.0671105
   let gq = dot(cc, vec3f(0.2126, 0.7152, 0.0722));
   cc = clamp(mix(vec3f(gq), cc, pv(CO_SAT) * (1.0 - 0.5 * tn)), vec3f(0.0), vec3f(1.0));
   cc = mix(cc, monoCol, step(lum, 0.0005) * pv(CO_INVERT));            // invertierter Hintergrund: Palettenfarbe
+  let kh = sys.fx3.z * pv(CO_KEYHUE) * TAU; let kk = vec3f(0.57735);                     // Tonart → Farbton (P2.15)
+  cc = clamp(cc * cos(kh) + cross(kk, cc) * sin(kh) + kk * dot(kk, cc) * (1.0 - cos(kh)), vec3f(0.0), vec3f(1.0));
   var col = mix(cc, monoCol, pv(CO_MONO));
   // Halation: warmer Rand um helle Stellen (Film)
   col += vec3f(1.0, 0.28, 0.16) * dot(b, vec3f(0.33)) * pv(CO_HALATION) * sys.n1;
@@ -4162,8 +4196,9 @@ class Overlay {
       txt(x, y, 'VISUAL', DIM, 11); y += 16;
       row(x, y, 'PRESET', s.dir.name.slice(0, 32), ACC); y += 16;
       row(x, y, 'DIRECTOR', `${s.dir.auto ? 'automatisch' : 'manuell'} · Intensity ${s.intensity.toFixed(2)}`); y += 20;
-      const mm = [['Kick', s.srcObj.get('kick')], ['Snare', s.srcObj.get('snare')], ['Backbt', s.srcObj.v.back], ['B-LFO', s.srcObj.v.bassLfo], ['B-Ton', s.srcObj.v.bassPitch], ['Drop', s.srcObj.v.sDrop], ['Build', s.srcObj.v.buildProg]];
-      mm.forEach(([n, v], i) => { const mx = x + i * 46; g.fillStyle = FAINT; g.fillRect(mx, y, 40, 6); g.fillStyle = i < 2 ? ACC : INK; g.fillRect(mx, y, 40 * Math.min(1, Math.max(0, v || 0)), 6); txt(mx, y + 9, n, DIM, 10); });
+      const mm = [['Kick', s.srcObj.get('kick')], ['Snare', s.srcObj.get('snare')], ['Backbt', s.srcObj.v.back], ['B-LFO', s.srcObj.v.bassLfo], ['B-Ton', s.srcObj.v.bassPitch], ['Drop', s.srcObj.v.sDrop], ['Build', s.srcObj.v.buildProg],
+        ['Riser', s.srcObj.v.riser], ['B-Hell', s.srcObj.v.bassBright], [c.key || 'Ton', s.srcObj.v.keyHue]];   // P2.15
+      mm.forEach(([n, v], i) => { const mx = x + i * 44; g.fillStyle = FAINT; g.fillRect(mx, y, 38, 6); g.fillStyle = i < 2 ? ACC : INK; g.fillRect(mx, y, 38 * Math.min(1, Math.max(0, v || 0)), 6); txt(mx, y + 9, n, DIM, 10); });
     }
 
     // ---------- Panel rechts: Pegel pro Band (Klartext) ----------
@@ -4262,6 +4297,7 @@ const LABELS = {
   'lz.speed': 'Schwenk-Tempo', 'lz.width': 'Strahlbreite', 'lz.haze': 'Dunst', 'lz.chase': 'Chase (0 alle · 1 Lauflicht · 2 Kick/Snare · 3 gelerntes Muster · 4 Zufall pro Takt)',
   'lz.react': 'Kick-Reaktion', 'lz.y': 'Höhe der Quelle', 'lz.tint': 'Farbe (Position in der Palette)', 'lz.dry': 'Trocken (am Feedback vorbei)',
   'dr.strobe': 'Strobe (Build steigernd, Drop-Anfang, Fills)', 'dr.impact': 'Impact beim Drop', 'dr.tension': 'Build-Spannung', 'dr.blackout': 'Blackout vor dem Drop',
+  'co.keyHue': 'Tonart → Farbton (Quintenzirkel)',
   'dr.trans': 'Übergang (0 Morph · 1 Luma-Wipe · 2 Iris · 3 Datamosh · 4 Auflösung · 5 Zufall)',
   'cm.shake': 'Ruck bei Kick', 'cm.cut': 'Schnitt alle n Takte (0 = aus)', 'cm.dolly': 'Dolly über die Phrase',
 };
@@ -4519,6 +4555,80 @@ const overlay = new Overlay(dbgCv);
 // Läuft auf der CPU und liefert 12 Werte an die Engine (sys.fx/fx2/fx3). Alle Blitze teilen sich ein Budget von
 // CONFIG.dramaturgy.strobeMaxHz pro Sekunde (Fotosensibilität).
 // ============================================================
+// ============================================================
+// MUSIK-MERKMALE (P2.15): Riser, Impact, Tonart → Farbe, Bass-Helligkeit, Pre-Drop.
+// Läuft im Hauptthread auf dem AnalyserNode-Spektrum (dB), schreibt in bus.continuous; Impact als Event.
+// Einschätzung: Schwellen auf Testsignal + Plausibilität gesetzt, an echten Tracks nachjustieren (docs/EVAL.md).
+// ============================================================
+const KEY_MAJ = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88], KEY_MIN = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+const KEY_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+class MusicFeatures {
+  constructor() {
+    this.cF = 0; this.cS = 0; this.hF = 0; this.hS = 0; this.fluxS = 0; this.riser = 0; this.riserPeak = 0; this.lastImpact = -9;
+    this.chroma = new Float32Array(12); this.keyT = 0; this.key = -1; this.cand = -1; this.candN = 0; this.hue = 0; this.hueOk = false;
+    this.bb = 0; this.rF = 0; this.rS = 0; this.tC = 0; this.tH = 0; this.init = false; this.fluxMax = 0;
+  }
+  update(db, sr, fftSize, dt, bus, now, spec) {
+    const M = CONFIG.music, c = bus.continuous, n = db.length, hz = sr / fftSize, mag = i => Math.pow(10, db[i] / 20);
+    // Bänder: Hochton 2–12 kHz, Sub 30–90 Hz, Bass-Grund 30–150, Bass-Obertöne 150–600
+    let hf = 0, sub = 0, b0 = 0, b1 = 0, tot = 0;
+    for (let i = 1; i < n; i++) {
+      const f = i * hz, m = mag(i), p = m * m; tot += p;
+      if (f >= 2000 && f < 12000) hf += p; if (f >= 30 && f < 90) sub += p;
+      if (f >= 30 && f < 150) b0 += p; else if (f >= 150 && f < 600) b1 += p;
+    }
+    const a = (tau) => 1 - Math.exp(-dt / tau), lc = Math.log2(Math.max(200, spec.centroid || 200)), lh = Math.log10(hf + 1e-12);
+    // Riser = anhaltender Trend: Ableitung der geglätteten Kurven (1 s), über 2.5 s gemittelt → Drum-Schwankungen heben sich auf
+    const pc = this.cF, ph = this.hF;
+    this.cF += (lc - this.cF) * a(1); this.hF += (lh - this.hF) * a(1); this.hS += (lh - this.hS) * a(3);
+    if (dt > 0 && this.init) { this.tC += ((this.cF - pc) / dt - this.tC) * a(2.5); this.tH += ((this.hF - ph) / dt - this.tH) * a(2.5); }
+    this.init = true;
+    const rise = Math.max(0, this.tC * 0.8 + this.tH * 0.5 - 0.05);
+    this.age = (this.age || 0) + dt;
+    this.riser += ((this.age > 3 ? Math.min(1, rise * M.riserGain) : 0) - this.riser) * a(0.25); c.riser = this.riser;
+    this.riserPeak = Math.max(this.riser, this.riserPeak * Math.exp(-dt / 4));
+    // Pre-Drop: im Build fällt der Gesamtpegel abrupt, nachdem ein Riser lief
+    const lt = Math.log10(tot + 1e-12); this.rF += (lt - this.rF) * a(0.05); this.rS += (lt - this.rS) * a(1.5);
+    c.preDrop = bus.state === 'BUILD' && this.riserPeak > 0.3 && this.rF < this.rS - 0.6 ? 1 : 0;   // −6 dB
+    // Bass-Helligkeit: Obertöne / Grund
+    const bOn = b0 > 0.02 * tot, r = b1 / (b0 + 1e-12); this.bb += ((bOn ? r / (1 + r) : 0) - this.bb) * a(bOn ? 0.15 : 0.6); c.bassBright = this.bb;   // ohne Bass → 0
+    // Impact: Flux-Spitze mit Höhen (Crash) und Sub zugleich, nicht direkt nach einem anderen
+    const fx = spec.flux || 0; let impact = null;
+    // … und deutlich über der stärksten Spitze der letzten Sekunden (im laufenden Drop ist jeder Kick ähnlich laut → kein Impact)
+    if (fx > M.impactFlux * this.fluxS && fx > 2 * this.fluxMax && this.fluxS > 0 && now - this.lastImpact > M.impactHoldSec && lh > this.hS + 0.3 && sub > 1e-6 * tot) {
+      this.lastImpact = now; impact = { type: 'impact', t: now, s: Math.min(1, fx / (M.impactFlux * this.fluxS * 2)) };
+    }
+    this.fluxS += (fx - this.fluxS) * a(2); this.fluxMax = Math.max(fx, this.fluxMax * Math.exp(-dt / 4));
+    // Chroma 80 Hz … 2 kHz, Tonart per Krumhansl-Profil alle 0.5 s, Wechsel erst nach keyConfirm Auswertungen
+    const k = a(M.keySec);
+    for (let i = 1; i < n; i++) { const f = i * hz; if (f < 80 || f > 2000) continue; const m = mag(i), pc = ((Math.round(12 * Math.log2(f / 440)) + 69) % 12 + 12) % 12; this.chroma[pc] += (m * m - this.chroma[pc]) * k; }
+    this.keyT += dt;
+    if (this.keyT > 0.5) {
+      this.keyT = 0; let best = -2, bk = -1; const ch = this.chroma, mu = ch.reduce((x, y) => x + y, 0) / 12;
+      if (mu > 1e-9) for (let t = 0; t < 24; t++) {
+        const P = t < 12 ? KEY_MAJ : KEY_MIN, ro = t % 12; let sxy = 0, sxx = 0, syy = 0; const pm = P.reduce((x, y) => x + y, 0) / 12;
+        for (let j = 0; j < 12; j++) { const x = ch[(j + ro) % 12] - mu, y = P[j] - pm; sxy += x * y; sxx += x * x; syy += y * y; }
+        const corr = sxy / Math.sqrt(sxx * syy + 1e-20); if (corr > best) { best = corr; bk = t; }
+      }
+      if (bk >= 0 && best > 0.5) {
+        if (bk === this.key) this.candN = 0;
+        else if (bk === this.cand) { if (++this.candN >= M.keyConfirm || this.key < 0) { this.key = bk; this.candN = 0; } }
+        else { this.cand = bk; this.candN = 1; if (this.key < 0) this.key = bk; }
+      }
+    }
+    if (this.key >= 0) {
+      // Quintenzirkel: Moll auf die parallele Dur-Tonart → verwandte Tonarten liegen farblich nah beieinander
+      const tonic = this.key < 12 ? this.key : (this.key % 12 + 3) % 12, h = ((tonic * 7) % 12) / 12;
+      if (!this.hueOk) { this.hue = h; this.hueOk = true; }
+      let d = h - this.hue; d -= Math.round(d); this.hue = ((this.hue + d * a(2)) % 1 + 1) % 1;
+      c.key = KEY_NAMES[this.key % 12] + (this.key < 12 ? '' : 'm');
+    }
+    c.keyHue = this.hue;
+    return impact;
+  }
+}
+const music = new MusicFeatures();
+
 class Drama {
   constructor() {
     this.fx = new Float32Array(12); this.flashT = -9; this.flashes = []; this.imp = 0; this.black = 0; this.tens = 0; this.lastDiv = null;
@@ -4596,7 +4706,7 @@ class Drama {
       mask = this.rndMask;
     }
     this.lastK = cnt.kick; this.lastS = cnt.snare;
-    fx[8] = mask; fx[9] = lvl; fx[10] = 0; fx[11] = 0;
+    fx[8] = mask; fx[9] = lvl; fx[10] = bus.continuous.keyHue || 0; fx[11] = 0;
     return fx;
   }
 }
@@ -4757,6 +4867,7 @@ function loop(ts) {
   const now = ac.currentTime - visDelay;
   analyzer.getBus(now, bus);
   spec = spectral(); Object.assign(bus.continuous, spec);
+  const imp = music.update(spectral.buf, ac.sampleRate, fft.fftSize, dt, bus, now, spec); if (imp) pending.push(imp);
   pending.push(...analyzer.events); analyzer.events.length = 0;
   const due = [], keep = [];
   for (const e of pending) (e.t <= now ? due : keep).push(e);
