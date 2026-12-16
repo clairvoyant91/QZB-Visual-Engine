@@ -36,7 +36,7 @@ const page = await browser.newPage({ viewport: { width: W, height: H }, deviceSc
 const log = [];
 page.on('console', m => { if (['error', 'warning'].includes(m.type())) log.push(`[${m.type()}] ${m.text()}`); });
 page.on('pageerror', e => log.push('[pageerror] ' + e.message));
-await page.goto(pathToFileURL(file).href + '#noadapt');
+await page.goto(pathToFileURL(file).href + '#noadapt' + (flag('lite') ? '#lite' : ''));
 await page.selectOption('#scn', scenario);
 await page.click('#bTest');
 await page.waitForFunction(() => window.QZB && QZB.renderer && QZB.analyzer, null, { timeout: 30000 });
