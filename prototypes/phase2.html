@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>QZB Visual Engine P2.9</title>
+<title>QZB Visual Engine P2.16</title>
+<meta name="claude:search" content="Audioreaktiver Live-Visualizer für Drum and Bass im Browser (WebGPU). Man startet ein Testsignal oder lädt eine Audiodatei; die Analyse erkennt Kick, Snare, Hats, Tempo und Drops, und dunkle, analoge Bildwelten mit 3D-Szenen, Fluid-Simulation, Lasern und Partikeln reagieren darauf. Ähnlich wie MilkDrop.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&family=JetBrains+Mono&display=swap">
 <style>
@@ -102,6 +103,7 @@ button.primary{border-color:var(--acc)}
   <button id="hFav" title="Als Favorit speichern (S)">★</button>
   <button id="hEd" title="Editor (E)">Editor</button>
   <button id="hCtr" title="Bildfokus auf die Mitte (C)">Mitte</button>
+  <button id="hFam" title="Stilfamilie: Auto → grime → neon → chrome → organic → stage (G)">Stil: Auto</button>
   <button id="hSnf" title="Heller Flash auf jede Snare (B)">Snare-Flash</button>
   <label class="int">Intensity <input id="int" type="range" min="0.25" max="4" step="0.05" value="1"> <span id="intV">1.00</span></label>
   <label class="int">Akzent <input id="acc" type="range" min="0" max="2" step="0.05" value="1"> <span id="accV">1.00</span></label>
@@ -124,7 +126,7 @@ button.primary{border-color:var(--acc)}
   <p><b>Panel rechts</b> – Pegel pro Analyseband relativ zum laufenden Maximum. Bass-Bewegung = harmonische Energie 400–1600 Hz (Drums herausgerechnet), Bass-LFO = daraus abgeleitete Modulation im Raster.</p>
   <p><b>Zeitleiste</b> – letzte 2 Takte. Volle Striche = erkannt, hohle = vorhergesagt. BASS: graue Striche = Bass-Stabs, rote Marken mit Note = Notenwechsel. MIDS: harmonische Einsätze (Stabs, Chords, Vocals).</p>
   <h2>Tasten</h2>
-  <p>← → / 1–9 Preset · A Director · X Zufalls-Preset (geprüft) · M Mutieren · S Favorit speichern · E Editor · − / + Intensity · D Overlay · H Hilfe · T Tap · R Downbeat · [ ] Phase · F Vollbild · C Bildfokus Mitte an/aus · B Snare-Flash an/aus · Esc Quelle</p>
+  <p>← → / 1–9 Preset (innerhalb der Stilfamilie) · A Director · X Zufalls-Preset (geprüft) · M Mutieren · S Favorit speichern · E Editor · − / + Intensity · D Overlay · H Hilfe · T Tap · R Downbeat · [ ] Phase · F Vollbild · G Stilfamilie (Auto/fest) · C Bildfokus Mitte an/aus · B Snare-Flash an/aus · Esc Quelle</p>
   <h2>Editor, Speicher, Zufall</h2>
   <p><b>Editor (E)</b> – alle Parameter des aktiven Presets nach Gruppen. Tabs <b>Drop / Breakdown / Build</b>: im Breakdown- und Build-Tab überschreiben nur geänderte Regler (rot, ●) den Drop-Wert. «Zustand vorschauen» erzwingt den Look des Tabs, auch wenn der Track gerade im Drop ist. Doppelklick auf einen Reglernamen setzt ihn zurück. Dazu Modulationen (Quelle → Ziel, Betrag, Kurve, nur in Zustand, Abklingzeit), Stempel pro Event, Paletten-Farben (global) und Akzent pro Preset.</p>
   <p><b>Speicher</b> – eigene Presets liegen im Browser-Speicher dieses Browsers (localStorage). Eingebaute Presets werden beim Speichern als eigene Kopie abgelegt. Sichern/Übertragen über «JSON kopieren» und «JSON importieren». «Director nutzt» wählt die Bank: alle, nur eigene oder nur Favoriten.</p>
@@ -180,7 +182,10 @@ const CONFIG = {
     timeOffsetMs: -4,      // Detektionslatenz der Filterbank kompensieren (gemessen am Testsignal)
     classifyBlocks: 6,          // Merkmale über n Blöcke nach dem Peak sammeln (4 × 2.7 ms)
   },
-  tempo: { windowSec: 6, updateSec: 0.5, minStrength: 0.12, lockStrength: 0.2, jumpConfirm: 3, unstableMs: 15, shortSec: 3, fastLock: false },
+  tempo: { windowSec: 6, updateSec: 0.5, minStrength: 0.12, lockStrength: 0.2, jumpConfirm: 3, unstableMs: 15, shortSec: 3, fastLock: false,
+    // P2.15 früher Lock bei gefilterten Intros: reicht es noch nicht für minDrums Kick/Snare, darf ein klarer Hat-Puls im DnB-Tempo-Fenster
+    // das Raster setzen (Einschätzung: Phase kann um ½ Beat daneben liegen, bis Drums kommen – dann korrigiert der Kamm per Grid-Jump)
+    hatLock: { minHats: 14, minStrength: 0.25, bpmLo: 168, bpmHi: 180 } },
   phase: { pllGain: 0.12, freqGain: 0.004, freqWindow: 0.06, window: 0.15, combSec: 4, combResetBeats: 0.12, shortCombSec: 1.4, shortPeak: 2.2, shortRatio: 3.3, shortConfirm: 2, minDrums: 8 },
   // Merkmale aus dem Leistungs-Zuwachs ΔP je Band (Fenster 16 ms nach Onset), als Band-Verhältnisse in dB:
   //   f0 = kickBody/snareBody, f1 = snareBody/snareCrack, f2 = snareCrack/hats, f3 = Pegel relativ zum Running-Max, f4 = kickClick/kickBody
@@ -190,7 +195,10 @@ const CONFIG = {
   // ghostDb: Snare-Gewicht im Pattern = 1 bis 3 dB unter der lautesten Snare, 0 ab ghostDb darunter (Ghost)
   classify: { wBC: 1.0, wKS: 0.3, bias: 8, priorDb: 4, ghostDb: 12, minRelDb: -19, hatMaxCrackHat: -8, bassMaxClick: -28, bassMaxRel: -10, kickMinHf: -20,
     // v2: Fingerabdrücke pro Track (gelernt auf 1 = Kick, 2/4 = Snare mit Körper, übrige 16tel ohne Körper = Hat)
-    tpl: { minBars: 4, stableBars: 8, minN: 8, rate: 0.04, minSd: 4, snareMinBody: -18, hatMaxBody: -20, priorOne: 2, priorBack: 2.5, priorOff: 0.5, hatExtraDb: 6, oneMinLow: -30, oneMinClick: -22 } },
+    tpl: { minBars: 4, stableBars: 8, minN: 8, rate: 0.04, minSd: 4, snareMinBody: -18, hatMaxBody: -20, priorOne: 2, priorBack: 2.5, priorOff: 0.5, hatExtraDb: 6, oneMinLow: -30, oneMinClick: -22 },
+    // Drum-Präsenz (P2.15): ausserhalb des Drops und ohne Hat/Snare in den letzten `bars` Takten (Breakdown, Pads, Intro) braucht ein Kick
+    // mehr Pegel (minRel dB) und mehr Click (kickMinHf + extraHfDb) – gegen Kick-Fehltreffer auf Bass-Noten und Pads
+    noDrums: { bars: 2, minRel: -8, extraHfDb: 6 } },
   pattern: { alpha: 0.5, confirmBars: 1 },
   // Takt-Grammatik (v3): die 1 ohne Kick/Snare-Labels finden. Laute Drum-Onsets der letzten `bars` Takte auf den 4 Beats:
   // Snare = zwei Beats im Abstand 2, fast jeder Takt belegt, GLEICHER Klang (Form-Abstand < dist, Amplitudenverhältnis); Kick = Beat davor/danach,
@@ -216,6 +224,8 @@ const CONFIG = {
   maxDpr: 1.5,             // Render-Auflösung begrenzen (Performance)
 
   director: {
+    family: null,            // P2.13 Stilfamilie fest vorgeben (z. B. 'grime', 'neon', 'chrome', 'organic', 'stage'); null = wechselt automatisch
+    familyDrops: 2,          // nach so vielen Drops (≈ ein Track) zur nächsten Familie; ein Grid-Reset (neuer Track im Mix) wechselt sofort
     breakdownMode: 'calm',   // 'calm' = Preset bleibt und beruhigt sich (calm-Block) · 'switch' = eigenes Breakdown-Preset
     calmDamp: 0.85,          // Breakdown: harte Hits/Raster-Pulse auf 15 % dämpfen (pro Preset: calmDamp)
     accentAmount: 1,         // Master-Akzent (HUD-Regler «Akzent»): 0 = aus, 2 = doppelt
@@ -229,12 +239,48 @@ const CONFIG = {
   engine: {
     particles: 262144,     // GPU-Partikel (2^18). RTX-Klasse: 1048576 möglich
     renderScale: 1.0,      // interne Auflösung relativ zum Canvas (0.5 = halbe Auflösung, schneller)
+    // Adaptive Auflösung (P2.10): hält die Frame-Zeit unter targetMs, indem renderScale in Stufen sinkt/steigt.
+    // Gemessen wird GPU-Zeit (timestamp-query), sonst CPU-Frame-Zeit. Seite mit #noadapt öffnen = aus.
+    adaptive: { on: true, targetMs: 14, min: 0.55, max: 1.0, step: 0.1, holdSec: 2.5 },
+    bloomLevels: 6,        // Mip-Kette für Bloom (½ … 1/64 Auflösung)
+    fluidRes: [320, 180], fluidIter: 20,   // Fluid-Simulation: Raster und Druck-Iterationen (mehr = sauberere Wirbel, teurer)
+    physRes: [512, 288], agents: 262144,   // Physarum: Spur-Raster und Agenten (RTX-Klasse: 1048576)
+    sprites: 131072,       // Attraktor-Punkte (3D-Welt Typ 4)
+    dither: true,          // Dithering gegen Banding in dunklen Verläufen (Schwarz bleibt schwarz)
+  },
+  // P2.15 Musik-Merkmale aus dem FFT des Hauptthreads (für Visuals, nicht für das Raster)
+  music: {
+    riserGain: 3,          // Trend von Centroid (Oktaven/s) + Hochton-Energie (Dekaden/s) → 0..1
+    impactFlux: 4,         // Impact: Flux über diesem Vielfachen des 2-s-Mittels, dazu Höhen und Sub gleichzeitig
+    impactHoldSec: 4,      // Mindestabstand zweier Impacts
+    keySec: 8,             // Chroma-Mittelung für die Tonart
+    keyConfirm: 4,         // so viele Auswertungen (je 0.5 s) muss eine neue Tonart vorn liegen
+  },
+  // P2.13 Dramaturgie: Strobe-Grammatik, Impact, Pre-Drop-Blackout, Übergänge
+  dramaturgy: {
+    strobeMaxHz: 3,        // Fotosensibilitäts-Grenze: höchstens so viele Blitze (Strobe + Impact) pro Sekunde (WCAG 2.3.1: 3)
+    flashMs: 45,           // Dauer eines Strobe-Blitzes, danach 50 ms Abklang
+    impactSec: 0.28,       // Abklingzeit des Impact-Frames beim Drop
+    gapRatio: 0.35,        // Pre-Drop-Atempause: Pegel (50 ms) fällt unter diesen Anteil des Build-Pegels (1.5 s)
+    transMinSec: 0.6,      // kürzester Bild-Übergang bei Preset-Wechsel
+  },
+  // P2.16 Info-Fenster (Taste D): eine Spalte rechts, bei offenem Editor links
+  overlay: {
+    width: 320,            // Breite der Spalte (px)
+    panelAlpha: 0.78,      // Deckkraft des Hintergrunds
+    futureBeats: 2,        // Live-Spuren: so viele Beats Vorhersage über der Jetzt-Linie
+    pastBeats: 6,          // … und so viele Beats Erkanntes darunter
+    minLaneH: 140,         // ist weniger Platz, entfallen die Bänder zugunsten der Spuren
+    stateH: 40,            // Höhe des Zustandsbands (DROP/BUILD/BREAKDOWN)
+    stateFont: 22,         // Schriftgrösse darin
+    stateFadeBeats: 4,     // neuer Zustand leuchtet so viele Beats lang heller
   },
 
 };
 
 // Leistungs-Override ohne Codeänderung: Seite mit #lite öffnen (¼ Partikel, halbe Auflösung)
 if (typeof location !== 'undefined' && /lite/.test(location.hash)) Object.assign(CONFIG.engine, { particles: 65536, renderScale: 0.5 });
+if (typeof location !== 'undefined' && /noadapt/.test(location.hash)) CONFIG.engine.adaptive.on = false;
 if (typeof window !== 'undefined' && window.QZB_ENGINE) Object.assign(CONFIG.engine, window.QZB_ENGINE);
 
 function processorOptions(cfg) {
@@ -712,6 +758,11 @@ class Analyzer {
     // Kick braucht einen Transienten über 2 kHz (Click oder Crack). Reiner Low-/Low-Mid-Anstieg = Bass-/808-Note, ausser
     // das gelernte Pattern kennt hier sicher einen Kick (die 1 im laufenden Drop).
     if (type === 'kick' && Math.max(x[1], x[3]) < C.kickMinHf && !(isOne && this.pat.K[sl16] > 0.6)) { release(); this._emit('bass', p.t, p.s, { f }); return; }
+    if (type === 'kick' && this.state !== 'DROP' && C.noDrums) {
+      const span = C.noDrums.bars * 4 * (this.P || 0.345);
+      const drums = this.recent.some(e => e.t > p.t - span && e.t < p.t - 0.02 && (e.type === 'hat' || e.type === 'snare' || e.type === 'breakSnare'));
+      if (!drums && (rel < C.noDrums.minRel || Math.max(x[1], x[3]) < C.kickMinHf + C.noDrums.extraHfDb)) { release(); this._emit('bass', p.t, p.s, { f }); return; }
+    }
     const ev = type === 'snare' && this.locked && !main ? 'breakSnare' : type;
     // Wurde dieser Treffer schon vorhergesagt? Dann nicht doppelt senden.
     const pm = this.cfg.predict.matchMs / 1000;
@@ -1022,8 +1073,10 @@ class Analyzer {
     this.conf = Math.min(1, best / 0.25);
     const held = this.t < this.holdUntil;
     // Ohne genug Drums (Breakdown) läuft die Clock frei weiter
-    let drums = 0; for (const e of this.recent) if (e.t > this.t - cfg.phase.combSec && e.type !== 'hat') drums++;
-    if (drums < cfg.phase.minDrums) return;
+    let drums = 0, hats = 0; for (const e of this.recent) if (e.t > this.t - cfg.phase.combSec) { if (e.type !== 'hat') drums++; else hats++; }
+    const HL = cfg.tempo.hatLock;
+    const hatLock = !this.locked && HL && hats >= HL.minHats && best >= HL.minStrength && bestB >= HL.bpmLo && bestB <= HL.bpmHi;
+    if (drums < cfg.phase.minDrums && !hatLock) return;
     if (!this.locked) { if (best < cfg.tempo.lockStrength) return; this._setBpm(bestB); }
     else if (Math.abs(bestB - this.bpm) < (unstable ? 0.4 : 1)) { this.candN = 0; }   // Feinkorrektur macht der PLL
     else if (!held) {
@@ -1494,7 +1547,7 @@ const PARAMS = [
   ['pt.wobble', 0, 4, 0, [0, 0]],
   // SDF-Raymarching
   ['sd.amount', 0, 2, 0, [0, 1.2]],
-  ['sd.scene', 0, 5, 0, [0, 5], 1],
+  ['sd.scene', 0, 7, 0, [0, 7], 1],
   ['sd.speed', -6, 6, 1, [0.3, 2.5]],
   ['sd.twist', -2, 2, 0, [-0.6, 0.6]],
   ['sd.displace', 0, 1, 0, [0, 0]],
@@ -1511,7 +1564,7 @@ const PARAMS = [
   ['rb.spin', -3, 3, 0, [-0.5, 0.5]],
   // Composite
   ['co.exposure', 0.3, 5, 1.6, [1, 2.4]],
-  ['co.palette', 0, 7, 0, [0, 7], 1],
+  ['co.palette', 0, 15, 0, [0, 15], 1],
   ['co.palShift', -0.5, 0.5, 0, [-0.1, 0.1]],
   ['co.contrast', 0.5, 2.5, 1.15, [0.9, 1.5]],
   ['co.bloom', 0, 3, 0.6, [0.2, 1.2]],
@@ -1584,6 +1637,74 @@ const PARAMS = [
   ['wv.twist', -1, 1, 0, [-0.3, 0.3]],
   ['wv.zoom', 1, 4, 1, [1, 4], 1],
   ['wv.react', 0, 3, 1, [0.3, 1.5]],
+  // Farbe + Ebenen (P2.10). Tint = Farbe der Ebene als Position in der Preset-Palette (0 dunkel … 1 hell, Mitte = Akzente).
+  // Dry = Anteil, der am Feedback vorbei direkt ins Bild geht (0 = wie bisher alles ins Feedback, 1 = gestochen scharf ohne Schlieren).
+  ...['g1', 'g2', 'pt', 'sd', 'rb', 'wv', 'fd'].map((k, i) => [`${k}.tint`, 0, 1, [0.72, 0.5, 0.82, 0.68, 0.78, 0.86, 0.6][i], [0.35, 0.95]]),
+  ...['g1', 'g2', 'pt', 'sd', 'rb', 'wv', 'fd'].map(k => [`${k}.dry`, 0, 1, 0, [0, 0.7]]),
+  // Look: Mono = 1 → alte Gradient-Map (Luminanz → Palette), 0 → echte Farben der Ebenen. Sat = Sättigung im Farbweg.
+  ['co.mono', 0, 1, 1, [0, 0.35]],
+  ['co.sat', 0, 2, 1, [0.8, 1.4]],
+  // 3D-Welt (P2.11): Instanz-Renderer mit Tiefenpuffer. Typen 0 Skyline · 1 LED-Wand · 2 Monolith-Halle · 3 Voxel-Feld · 4 Attraktor
+  ['w3.amount', 0, 2, 0, [0, 0]],
+  ['w3.type', 0, 4, 0, [0, 4], 1],
+  ['w3.density', 0, 1, 0.5, [0.2, 0.8]],
+  ['w3.react', 0, 3, 1, [0.6, 1.8]],
+  ['w3.edge', 0, 3, 0.8, [0.2, 1.6]],
+  ['w3.emit', 0, 3, 1, [0.4, 1.6]],
+  ['w3.light', 0, 2, 1, [0.5, 1.4]],
+  ['w3.fog', 0, 0.3, 0.05, [0.02, 0.1]],
+  ['w3.tint', 0, 1, 0.8, [0.4, 0.95]],
+  ['w3.dry', 0, 1, 1, [0.6, 1]],
+  ['w3.hide2d', 0, 1, 0, [0, 0]],
+  ['sd.lit', 0, 1, 0, [0, 0]],
+  // Simulation (P2.12): 0 Fluid/Tinte (Kick = Stoss, Snare = Wirbel, Bass-LFO = Rührer) · 1 Physarum (Netz aus 262k Agenten)
+  // Partikel v2 (P2.12): Spuren (Quads in Bewegungsrichtung), Strichbreite in Pixeln, Mitreissen im Fluid-Feld
+  ['pt.streak', 0, 1, 0, [0, 0.6]],
+  ['pt.psize', 0.5, 4, 1.2, [0.8, 2]],
+  ['pt.fluid', 0, 2, 0, [0, 0]],
+  ['sm.amount', 0, 2, 0, [0, 0]],
+  ['sm.type', 0, 2, 0, [0, 2], 1],
+  ['sm.react', 0, 3, 1, [0.6, 1.8]],
+  ['sm.stir', 0, 2, 0.6, [0.2, 1.2]],
+  ['sm.swirl', 0, 1, 0.4, [0.1, 0.8]],
+  ['sm.visc', 0, 1, 0.5, [0.2, 0.9]],
+  ['sm.fade', 0.9, 0.999, 0.97, [0.95, 0.985]],
+  ['sm.tint', 0, 1, 0.75, [0.4, 0.95]],
+  ['sm.dry', 0, 1, 0.85, [0.5, 1]],
+  // P2.12 Pixel-Sort im Feedback: helle Läufe über der Schwelle ziehen hart in Richtung fb.smearAng + 90°
+  ['fb.sort', 0, 1, 0, [0, 0]],
+  ['fb.sortThr', 0, 1, 0.35, [0.2, 0.6]],
+  // P2.13 Laser / Licht-Rig (eigene Ebene, Farbe Slot 9). Chase-Maske berechnet die Dramaturgie auf der CPU
+  ['lz.amount', 0, 2, 0, [0, 0]],
+  ['lz.type', 0, 3, 0, [0, 3], 1],
+  ['lz.count', 1, 24, 8, [4, 16], 1],
+  ['lz.spread', 0, 1, 0.5, [0.2, 0.9]],
+  ['lz.speed', 0, 2, 0.4, [0.1, 1.2]],
+  ['lz.width', 0, 1, 0.25, [0.1, 0.6]],
+  ['lz.haze', 0, 1, 0.6, [0.3, 0.9]],
+  ['lz.chase', 0, 4, 1, [0, 4], 1],
+  ['lz.react', 0, 2, 1, [0.5, 1.5]],
+  ['lz.y', -1, 1, -0.95, [-1, -0.3]],
+  ['lz.tint', 0, 1, 0.9, [0.6, 1]],
+  ['lz.dry', 0, 1, 1, [0.6, 1]],
+  // P2.13 Dramaturgie pro Preset (Grenzen und Zeiten: CONFIG.dramaturgy)
+  ['dr.strobe', 0, 1, 0, [0, 0.6]],
+  ['dr.impact', 0, 1, 0.8, [0.4, 1]],
+  ['dr.tension', 0, 1, 0.6, [0.3, 1]],
+  ['dr.blackout', 0, 1, 0.8, [0.5, 1]],
+  ['dr.trans', 0, 5, 5, [0, 5], 1],
+  // P2.15 Tonart → Farbe: dreht den Farbton des Farb-Wegs um die Position der Tonart im Quintenzirkel (0 = aus)
+  ['co.keyHue', 0, 1, 0, [0, 0]],   // P2.11 Raymarcher mit Licht/Schatten/AO/Spiegelung (Szenen 6 Halle, 7 Chrom); mit sd.dry ≈ 1 nutzen   // 2D-Ebenen im Bild ausblenden (z. B. LED-Wand: das 2D-Bild ist nur noch Quelle für die Würfel)
+  // Kamera (P2.11): 0 Orbit · 1 Flug · 2 Kran; Schnitt alle n Takte auf der 1 (0 = aus); Ruck bei Kick; Dolly über die Phrase
+  ['cm.mode', 0, 2, 1, [0, 2], 1],
+  ['cm.speed', -3, 3, 1, [0.3, 1.6]],
+  ['cm.dist', 1, 30, 9, [5, 16]],
+  ['cm.height', -1, 12, 2.5, [1, 6]],
+  ['cm.fov', 20, 110, 62, [45, 85]],
+  ['cm.tilt', -1, 1, 0, [-0.3, 0.3]],
+  ['cm.shake', 0, 1.5, 0.25, [0, 0.6]],
+  ['cm.cut', 0, 8, 0, [0, 4], 1],
+  ['cm.dolly', 0, 1, 0.3, [0, 0.8]],
 ];
 const PI = Object.fromEntries(PARAMS.map((p, i) => [p[0], i]));
 const NP4 = Math.ceil(PARAMS.length / 4);
@@ -1598,6 +1719,15 @@ const PALETTES = [
   ['Acid', ['#000000', '#050d06', '#173f1c', '#8fd96a', '#f4ffe9']],
   ['Steel', ['#000000', '#0a0c0e', '#2b3238', '#8e9aa3', '#ffffff']],
   ['Blood', ['#000000', '#0d0000', '#3d0000', '#a30d0d', '#ff8a7a']],
+  // P2.10: mehrfarbige Paletten für den Farbweg (Tint wählt die Position) – Schwarz bleibt am Anfang
+  ['Neon Noir', ['#000000', '#0a0630', '#3b1fd1', '#ff2bd6', '#7ff7ff']],
+  ['Chrome', ['#000000', '#0b1419', '#3f6d7d', '#c9d6dc', '#fff4e0']],
+  ['Sulfur', ['#000000', '#151200', '#5f5a00', '#e9ff3b', '#ffffff']],
+  ['Infra', ['#000000', '#1a0010', '#8a0038', '#ff5a1f', '#ffd36b']],
+  ['Ocean', ['#000000', '#00121a', '#005f73', '#0ad2b4', '#e9fff8']],
+  ['Toxic', ['#000000', '#03140a', '#1f7a3d', '#b4ff00', '#f0ff9a']],
+  ['Laser', ['#000000', '#140014', '#ff0040', '#00e5ff', '#ffffff']],
+  ['Dusk', ['#000000', '#120a1e', '#5a2a6e', '#ff8a5c', '#fff0c8']],
 ];
 
 // Modulations-Quellen (alle 0..1, «bi» = −1..1). Ereignis-Hüllkurven haben eine Standard-Abklingzeit in s.
@@ -1613,10 +1743,12 @@ const SOURCES = {
   beat: 'Beat-Rampe', beatBi: 'Beat-Sinus', bar: 'Takt-Rampe', barBi: 'Takt-Sinus', phrasePos: 'Phrasen-Rampe', grid: 'Puls auf jedem Beat', back: 'Puls auf Backbeat', one: 'Puls auf der 1',
   // Zustand
   sDrop: 'Zustand Drop', sBreak: 'Zustand Breakdown', sBuild: 'Zustand Build', buildProg: 'Build-Fortschritt', halftime: 'Halftime',
+  // P2.15 Musik-Merkmale (Hauptthread, aus dem FFT): Riser, Impact, Tonart, Bass-Helligkeit
+  riser: 'Riser (Noise/Sweep steigt)', impact: 'Impact (Crash/Einschlag)', keyHue: 'Tonart (Quintenzirkel 0…1)', bassBright: 'Bass-Helligkeit (Obertöne)',
   // Zufall
   rndBar: 'Zufall pro Takt', rndPhrase: 'Zufall pro Phrase',
 };
-const ENV_DECAY = { kick: 0.16, snare: 0.12, breakSnare: 0.08, hat: 0.05, bass: 0.12, hit: 0.12, fill: 0.8, drop: 1.2, phrase: 0.6, bassNote: 0.35, bassUp: 0.35, bassDown: 0.35, stab: 0.2 };
+const ENV_DECAY = { impact: 0.5, kick: 0.16, snare: 0.12, breakSnare: 0.08, hat: 0.05, bass: 0.12, hit: 0.12, fill: 0.8, drop: 1.2, phrase: 0.6, bassNote: 0.35, bassUp: 0.35, bassDown: 0.35, stab: 0.2 };
 // Quellen, die im Breakdown gedämpft werden (harte Hits + Raster-Pulse)
 const REACT_SOURCES = new Set(['backSnare', 'oneKick', 'kick', 'snare', 'breakSnare', 'hat', 'bass', 'hit', 'fill', 'phrase', 'grid', 'back', 'one', 'stab', 'bassNote', 'bassUp', 'bassDown']);
 // Stempel-Typen (Index im Shader)
@@ -1923,7 +2055,128 @@ const PRESETS = [
       'co.palette': 0, 'co.bloom': 0.6, 'co.contrast': 1.35, 'co.exposure': 0.9, 'co.vignette': 1.4, 'co.grain': 0.12 },
     mods: [['buildProg', 'fb.zoom', 0.02, { c: 'sq' }], ['buildProg', 'sd.speed', 3, { c: 'sq' }], ['buildProg', 'fb.rot', 0.015, { c: 'sq' }],
       ['buildProg', 'pt.size', -0.35], ['buildProg', 'co.exposure', 0.6, { c: 'sq' }], ['buildProg', 'fb.decay', 0.05, { c: 'sq' }],
-      ['hit', 'co.exposure', 0.35], ['fill', 'co.flash', 0.5], ['buildProg', 'co.chroma', 0.01]] },
+      ['hit', 'co.exposure', 0.35], ['fill', 'co.flash', 0.5], ['buildProg', 'co.chroma', 0.01], ['riser', 'fb.zoom', 0.01, { c: 'sq' }]] },
+  // ---- P2.14: Presets für die neuen Systeme, nach Stilfamilie (family). Ohne family = 'grime' (alle bisherigen).
+  // Der Director bleibt pro Track (CONFIG.director.familyDrops Drops) in einer Familie.
+  // Familie «neon»: Farbe statt Gradient-Map, Laser im Dunst
+  { name: 'Neon Rain', tags: ['drop'], family: 'neon', base: {
+      'g1.amount': 0.9, 'g1.type': 16, 'g1.scale': 1.1, 'g1.speed': 1.2, 'g1.detail': 0.6, 'g1.react': 1.2, 'g1.tint': 0.55, 'g1.dry': 0.4,
+      'lz.amount': 0.9, 'lz.type': 0, 'lz.count': 10, 'lz.spread': 0.55, 'lz.speed': 0.5, 'lz.chase': 1, 'lz.tint': 0.85, 'ly.x': 0.35,
+      'fb.decay': 0.84, 'fb.blur': 0.25, 'co.mono': 0, 'co.palette': 8, 'co.bloom': 1.1, 'co.contrast': 1.3, 'co.grain': 0.08, 'co.sat': 1.2, 'co.keyHue': 1, 'dr.strobe': 0.35, 'dr.trans': 2 },
+    mods: [['kick', 'co.exposure', 0.5], ['snare', 'lz.spread', 0.25, { d: 0.2 }], ['bassLfoBi', 'ly.x', 0.06, { sm: 0.08 }], ['hat', 'g1.react', 0.4]],
+    stamps: { snare: ['bar', 0.01, 0.15] },
+    calm: { 'lz.amount': 0.3, 'lz.chase': 0, 'lz.speed': 0.15, 'g1.speed': 0.4, 'fb.decay': 0.95, 'co.exposure': 1.1 },
+    build: { 'lz.chase': 4, 'lz.speed': 1.2, 'g1.speed': 2 } },
+  { name: 'Ion Scanner', tags: ['drop'], family: 'neon', base: {
+      'lz.amount': 1.9, 'lz.type': 1, 'lz.count': 12, 'lz.spread': 0.7, 'lz.speed': 0.8, 'lz.width': 0.2, 'lz.haze': 0.75, 'lz.chase': 2, 'lz.tint': 0.95, 'lz.y': -1,
+      'g1.amount': 0.45, 'g1.type': 15, 'g1.react': 1.5, 'g1.tint': 0.7, 'g1.dry': 0.6,
+      'fb.decay': 0.8, 'co.mono': 0, 'co.palette': 14, 'co.bloom': 1.5, 'co.exposure': 2.2, 'co.contrast': 1.35, 'co.grain': 0.06, 'dr.strobe': 0.5, 'dr.trans': 3 },
+    mods: [['kick', 'lz.width', 0.25, { d: 0.12 }], ['bassLfoBi', 'lz.spread', 0.2, { sm: 0.1 }], ['snare', 'co.chroma', 0.008], ['riser', 'lz.speed', 1.2], ['impact', 'co.exposure', 1]],
+    stamps: {},
+    calm: { 'lz.amount': 0.4, 'lz.chase': 0, 'lz.speed': 0.2, 'g1.amount': 0.2, 'co.exposure': 1.1 },
+    build: { 'lz.chase': 1, 'lz.speed': 1.6 } },
+  { name: 'Caustic Glass', tags: ['drop'], family: 'neon', base: {
+      'g1.amount': 0.55, 'g1.type': 17, 'g1.scale': 1.2, 'g1.speed': 0.6, 'g1.react': 1, 'g1.tint': 0.6, 'g1.dry': 0.3,
+      'g2.amount': 0.35, 'g2.type': 10, 'g2.tint': 0.9, 'gl.blend': 2,
+      'fb.decay': 0.8, 'fb.flow': 0.003, 'fb.blur': 0.3, 'co.mono': 0, 'co.palette': 12, 'co.bloom': 0.7, 'co.exposure': 1.1, 'co.contrast': 1.25, 'co.sat': 1.1, 'co.keyHue': 1, 'ly.y': -0.15, 'dr.trans': 4 },
+    mods: [['bassLfo', 'g1.detail', 0.4, { sm: 0.1 }], ['kick', 'co.exposure', 0.45], ['snare', 'g2.amount', 0.4, { d: 0.15 }], ['bassPitch', 'co.palShift', 0.08, { sm: 0.3 }]],
+    stamps: {},
+    calm: { 'g2.amount': 0, 'g1.speed': 0.2, 'fb.decay': 0.95, 'co.exposure': 1.1 },
+    build: { 'g1.speed': 1.4, 'g2.amount': 0.6 } },
+  // Familie «chrome»: 3D-Welten und beleuchteter Raymarcher, ruhige Kamerafahrten, harte Schnitte auf der 1
+  { name: 'Chrome Hall', tags: ['drop'], family: 'chrome', base: {
+      'sd.amount': 1.1, 'sd.scene': 6, 'sd.lit': 1, 'sd.dry': 1, 'sd.speed': 1.2, 'sd.rep': 3, 'sd.glow': 0.6, 'sd.tint': 0.85,
+      'fb.decay': 0.7, 'co.mono': 0, 'co.palette': 9, 'co.bloom': 0.7, 'co.contrast': 1.3, 'co.grain': 0.07, 'co.vignette': 1.2, 'dr.trans': 2 },
+    mods: [['kick', 'sd.pulse', 0.8], ['kick', 'co.exposure', 0.4], ['bassLfoBi', 'sd.roll', 0.15, { sm: 0.1 }], ['energy', 'sd.speed', 1]],
+    stamps: {},
+    calm: { 'sd.speed': 0.25, 'co.exposure': 1.1 }, build: { 'sd.speed': 3 } },
+  { name: 'Mercury', tags: ['drop'], family: 'chrome', base: {
+      'sd.amount': 1.2, 'sd.scene': 7, 'sd.lit': 1, 'sd.dry': 1, 'sd.speed': 0.8, 'sd.displace': 0.5, 'sd.tint': 0.75, 'ly.x': 0.3,
+      'lz.amount': 0.5, 'lz.type': 3, 'lz.count': 6, 'lz.chase': 3, 'lz.tint': 0.95,
+      'fb.decay': 0.72, 'co.mono': 0, 'co.palette': 9, 'co.bloom': 0.8, 'co.contrast': 1.35, 'co.grain': 0.06, 'dr.trans': 1 },
+    mods: [['kick', 'sd.pulse', 1], ['harm', 'sd.displace', 0.4], ['snare', 'co.exposure', 0.5], ['bassPitch', 'sd.twist', 0.3, { sm: 0.3 }]],
+    stamps: {},
+    calm: { 'sd.displace': 0.2, 'lz.amount': 0.15, 'co.exposure': 1.1 }, build: { 'sd.displace': 0.9, 'lz.chase': 1 } },
+  { name: 'Night City', tags: ['drop'], family: 'chrome', base: {
+      'w3.amount': 1.4, 'w3.type': 0, 'w3.density': 0.6, 'w3.edge': 1.4, 'w3.emit': 2.2, 'w3.light': 1.5, 'w3.fog': 0.06, 'w3.tint': 0.85, 'w3.dry': 1,
+      'cm.mode': 1, 'cm.speed': 1, 'cm.height': 1.6, 'cm.cut': 4, 'cm.shake': 0.6,
+      'fb.decay': 0.75, 'co.mono': 0, 'co.palette': 15, 'co.bloom': 1.2, 'co.exposure': 2.6, 'co.contrast': 1.25, 'co.grain': 0.09, 'co.halation': 0.3, 'dr.trans': 2 },
+    mods: [['kick', 'w3.edge', 0.8, { d: 0.12 }], ['energy', 'cm.speed', 0.8], ['snare', 'w3.emit', 0.6, { d: 0.15 }], ['riser', 'cm.speed', 1.5]],
+    stamps: {},
+    calm: { 'cm.speed': 0.3, 'cm.cut': 0, 'w3.edge': 0.4, 'co.exposure': 1.1 }, build: { 'cm.speed': 2.2, 'cm.cut': 1 } },
+  { name: 'Voxel Sea', tags: ['drop'], family: 'chrome', base: {
+      'w3.amount': 1.4, 'w3.type': 3, 'w3.density': 0.6, 'w3.react': 1.4, 'w3.edge': 1.8, 'w3.light': 1.7, 'w3.fog': 0.08, 'w3.tint': 0.7,
+      'cm.mode': 2, 'cm.speed': 0.7, 'cm.height': 5, 'cm.cut': 8, 'cm.dolly': 0.6,
+      'fb.decay': 0.72, 'co.mono': 0, 'co.palette': 11, 'co.bloom': 0.9, 'co.exposure': 1.5, 'co.contrast': 1.3, 'co.grain': 0.08, 'dr.trans': 3 },
+    mods: [['kick', 'w3.react', 0.8], ['bassLfoBi', 'cm.tilt', 0.1, { sm: 0.1 }], ['snare', 'co.exposure', 0.4]],
+    stamps: {},
+    calm: { 'w3.react': 0.4, 'cm.speed': 0.25, 'co.exposure': 1.1 }, build: { 'cm.speed': 1.6, 'w3.react': 2 } },
+  { name: 'Monolith Hall', tags: ['drop'], family: 'chrome', base: {
+      'w3.amount': 1.5, 'w3.type': 2, 'w3.density': 0.5, 'w3.edge': 2.2, 'w3.light': 1.8, 'w3.fog': 0.1, 'w3.tint': 0.9,
+      'cm.mode': 0, 'cm.speed': 0.6, 'cm.dist': 12, 'cm.cut': 4,
+      'lz.amount': 0.6, 'lz.type': 0, 'lz.count': 6, 'lz.spread': 0.3, 'lz.chase': 2, 'lz.tint': 0.95,
+      'fb.decay': 0.7, 'co.mono': 0.5, 'co.palette': 9, 'co.bloom': 1.0, 'co.exposure': 2.8, 'co.contrast': 1.4, 'co.grain': 0.1, 'dr.trans': 4 },
+    mods: [['kick', 'w3.edge', 1, { d: 0.1 }], ['snare', 'lz.amount', 0.5, { d: 0.15 }], ['energy', 'cm.speed', 0.6]],
+    stamps: {},
+    calm: { 'lz.amount': 0, 'cm.speed': 0.2, 'co.exposure': 1.0 }, build: { 'lz.chase': 1, 'cm.speed': 1.5 } },
+  // Familie «organic»: Simulationen – Tinte, Schleimpilz, Rauch, Attraktor
+  { name: 'Ink', tags: ['drop'], family: 'organic', base: {
+      'sm.amount': 1, 'sm.type': 0, 'sm.react': 1.2, 'sm.stir': 0.7, 'sm.swirl': 0.5, 'sm.tint': 0.7, 'sm.dry': 0.85,
+      'pt.amount': 0.45, 'pt.streak': 0.7, 'pt.psize': 1.2, 'pt.fluid': 1.4, 'pt.shape': 4, 'pt.tint': 0.95,
+      'fb.decay': 0.8, 'co.mono': 0, 'co.palette': 12, 'co.bloom': 0.7, 'co.contrast': 1.3, 'co.grain': 0.08, 'co.keyHue': 0.5, 'dr.trans': 4 },
+    mods: [['bassLfo', 'sm.stir', 0.6, { sm: 0.1 }], ['snare', 'co.exposure', 0.35], ['energy', 'pt.amount', 0.3]],
+    stamps: {},
+    calm: { 'sm.react': 0.4, 'sm.stir': 0.4, 'pt.amount': 0.15, 'co.exposure': 1.1 }, build: { 'sm.stir': 1.4, 'sm.swirl': 0.9 } },
+  { name: 'Mycel', tags: ['drop'], family: 'organic', base: {
+      'sm.amount': 1.6, 'sm.type': 1, 'sm.react': 1, 'sm.stir': 0.8, 'sm.swirl': 0.45, 'sm.visc': 0.5, 'sm.fade': 0.94, 'sm.tint': 0.8, 'sm.dry': 1,
+      'fb.decay': 0.75, 'co.mono': 0, 'co.palette': 13, 'co.bloom': 0.8, 'co.exposure': 2, 'co.contrast': 1.35, 'co.grain': 0.1, 'dr.trans': 1 },
+    mods: [['bassLfoBi', 'sm.swirl', 0.15, { sm: 0.1 }], ['kick', 'co.exposure', 0.4], ['harm', 'sm.visc', 0.3]],
+    stamps: {},
+    calm: { 'sm.react': 0.3, 'sm.fade': 0.97, 'co.exposure': 1.0 }, build: { 'sm.swirl': 0.8, 'sm.stir': 1.5 } },
+  { name: 'Ember Smoke', tags: ['drop'], family: 'organic', base: {
+      'sm.amount': 1.1, 'sm.type': 2, 'sm.react': 1.2, 'sm.stir': 1, 'sm.swirl': 0.6, 'sm.fade': 0.975, 'sm.tint': 0.85, 'sm.dry': 0.7,
+      'pt.amount': 0.5, 'pt.streak': 0.5, 'pt.fluid': 1.8, 'pt.shape': 1, 'pt.flow': 1.5, 'pt.tint': 1,
+      'fb.decay': 0.86, 'fb.shiftY': 0.002, 'co.mono': 0, 'co.palette': 11, 'co.bloom': 0.9, 'co.contrast': 1.3, 'co.grain': 0.12, 'co.halation': 0.4, 'ly.x': -0.3, 'dr.trans': 4 },
+    mods: [['kick', 'co.exposure', 0.4], ['bassLfoBi', 'ly.x', 0.08, { sm: 0.1 }], ['snare', 'pt.burst', 2], ['bassBright', 'sm.stir', 0.8, { sm: 0.1 }]],
+    stamps: {},
+    calm: { 'sm.react': 0.4, 'pt.amount': 0.2, 'co.exposure': 1.1 }, build: { 'sm.stir': 1.8, 'pt.flow': 3 } },
+  { name: 'Strange Attractor', tags: ['drop'], family: 'organic', base: {
+      'w3.amount': 1.6, 'w3.type': 4, 'w3.density': 0.3, 'w3.react': 1.2, 'w3.tint': 0.8, 'w3.dry': 0.8,
+      'cm.mode': 0, 'cm.speed': 0.5, 'cm.dist': 8,
+      'fb.decay': 0.82, 'fb.blur': 0.3, 'co.mono': 0, 'co.palette': 8, 'co.bloom': 0.9, 'co.exposure': 1.7, 'co.contrast': 1.3, 'co.grain': 0.07, 'dr.trans': 2 },
+    mods: [['kick', 'w3.react', 0.8], ['energy', 'cm.speed', 0.6], ['snare', 'co.exposure', 0.35]],
+    stamps: {},
+    calm: { 'cm.speed': 0.15, 'co.exposure': 1.1 }, build: { 'cm.speed': 1.4 } },
+  // Familie «stage»: virtuelle Lichtinstallation – Rig, Vorhang, LED-Wand; Chases aus dem gelernten Muster
+  { name: 'Light Rig', tags: ['drop'], family: 'stage', base: {
+      'lz.amount': 1.0, 'lz.type': 3, 'lz.count': 10, 'lz.spread': 0.8, 'lz.speed': 0.5, 'lz.width': 0.2, 'lz.haze': 0.8, 'lz.chase': 3, 'lz.tint': 0.95, 'lz.dry': 0.85,
+      'fb.decay': 0.7, 'co.mono': 1, 'co.palette': 0, 'co.bloom': 0.7, 'co.exposure': 1.7, 'co.contrast': 1.4, 'co.grain': 0.1, 'dr.strobe': 0.5, 'dr.trans': 0 },
+    mods: [['kick', 'co.exposure', 0.4], ['bassLfoBi', 'lz.spread', 0.1, { sm: 0.1 }]],
+    stamps: {},
+    calm: { 'lz.chase': 0, 'lz.speed': 0.15, 'lz.amount': 0.25 }, build: { 'lz.chase': 1, 'lz.speed': 1.4 } },
+  { name: 'Laser Curtain', tags: ['drop'], family: 'stage', base: {
+      'lz.amount': 1.7, 'lz.type': 2, 'lz.count': 16, 'lz.spread': 0.75, 'lz.speed': 0.6, 'lz.width': 0.15, 'lz.haze': 0.7, 'lz.chase': 4, 'lz.tint': 0.9,
+      'g1.amount': 0.35, 'g1.type': 6, 'g1.tint': 0.6,
+      'fb.decay': 0.82, 'fb.smear': 0.15, 'co.mono': 0, 'co.palette': 14, 'co.bloom': 1.4, 'co.exposure': 2, 'co.contrast': 1.35, 'co.grain': 0.07, 'dr.strobe': 0.4, 'dr.trans': 3 },
+    mods: [['kick', 'lz.width', 0.2, { d: 0.1 }], ['snare', 'co.exposure', 0.4], ['bassLfoBi', 'fb.smearAng', 0.4]],
+    stamps: {},
+    calm: { 'lz.chase': 0, 'lz.amount': 0.35, 'lz.speed': 0.2, 'g1.amount': 0 }, build: { 'lz.chase': 1, 'lz.speed': 1.5 } },
+  { name: 'LED Wall', tags: ['drop'], family: 'stage', base: {
+      'w3.amount': 1, 'w3.type': 1, 'w3.edge': 0.5, 'w3.emit': 1.6, 'w3.light': 1, 'w3.tint': 0.9, 'w3.hide2d': 1,
+      'g1.amount': 1, 'g1.type': 1, 'g1.react': 1.4,
+      'cm.mode': 0, 'cm.speed': 0.35, 'cm.dist': 7, 'cm.height': 2.5, 'cm.cut': 8,
+      'lz.amount': 0.6, 'lz.type': 0, 'lz.count': 8, 'lz.chase': 2, 'lz.tint': 1,
+      'fb.decay': 0.7, 'co.mono': 0, 'co.palette': 10, 'co.bloom': 0.9, 'co.contrast': 1.3, 'co.grain': 0.08, 'dr.strobe': 0.3, 'dr.trans': 2 },
+    mods: [['kick', 'w3.emit', 0.6, { d: 0.12 }], ['snare', 'lz.amount', 0.4, { d: 0.15 }]],
+    stamps: {},
+    calm: { 'lz.amount': 0, 'cm.speed': 0.12, 'g1.react': 0.4 }, build: { 'lz.chase': 1 } },
+  { name: 'Sort Wall', tags: ['drop'], family: 'grime', base: {
+      'g1.amount': 1, 'g1.type': 2, 'g1.react': 1.3, 'g1.scale': 1.1,
+      'fb.decay': 0.9, 'fb.sort': 0.7, 'fb.sortThr': 0.3, 'fb.smearAng': 0, 'fb.blur': 0.1,
+      'co.palette': 0, 'co.contrast': 1.5, 'co.grain': 0.14, 'co.dust': 0.5, 'co.exposure': 1.3, 'dr.trans': 3 },
+    mods: [['snare', 'fb.sort', 0.3, { d: 0.2 }], ['kick', 'co.exposure', 0.5], ['bassLfoBi', 'fb.sortThr', 0.1, { sm: 0.1 }]],
+    stamps: { snare: ['bar', 0.006, 0.2] },
+    calm: { 'fb.sort': 0.2, 'g1.react': 0.3, 'fb.decay': 0.95 }, build: { 'fb.sort': 1 } },
 ];
 
 // Kuratierte Paarungen für den Randomizer: [Quelle, Ziel, [min, max], Optionen]
@@ -1935,6 +2188,7 @@ const MOD_POOL = [
   ['harm', 'rb.amp', [0.15, 0.4]], ['harm', 'sd.displace', [0.2, 0.6]], ['sub', 'co.vignette', [-0.6, -0.2]], ['hat', 'fb.wave', [0.002, 0.006]], ['hat', 'co.grain', [0.02, 0.06]],
   ['bassLfo', 'fd.warp', [0.6, 1.5]], ['bassPitch', 'fd.density', [30, 80], { sm: 0.15 }], ['bassPitch', 'ly.y', [0.1, 0.3], { sm: 0.15 }], ['snare', 'fd.tear', [0.5, 1], { d: 0.12 }],
   ['hat', 'fd.flicker', [0.2, 0.5], { d: 0.04 }], ['harm', 'fd.thick', [0.08, 0.25]], ['hat', 'co.jitter', [0.2, 0.5]],
+  ['riser', 'co.chroma', [0.004, 0.012]], ['bassBright', 'g1.detail', [0.2, 0.6], { sm: 0.1 }], ['impact', 'co.exposure', [0.6, 1.2]],
   ['snare', 'fb.mosh', [0.3, 0.8], { d: 0.15 }], ['kick', 'fb.smear', [0.2, 0.5], { d: 0.15 }], ['bassLfoBi', 'g1.angle', [0.03, 0.1], { sm: 0.1 }], ['energy', 'g1.speed', [0.3, 1]],
   ['bassLfo', 'g1.detail', [0.2, 0.5]], ['harm', 'g1.amount', [0.2, 0.5]], ['hat', 'g2.amount', [0.1, 0.3], { d: 0.05 }], ['bassNote', 'g1.angle', [0.15, 0.4], { d: 0.5 }], ['fill', 'co.flash', [0.3, 0.8]], ['drop', 'co.flash', [0.8, 1.4]], ['phrase', 'co.palShift', [-0.15, 0.15]], ['energy', 'sd.speed', [0.5, 2]], ['rndBar', 'fb.rot', [-0.004, 0.004]],
 ];
@@ -1946,7 +2200,7 @@ const MOD_POOL = [
 class Sources {
   constructor() { this.v = {}; this.last = {}; this.st = { DROP: 0, BREAKDOWN: 0, BUILD: 0, INIT: 1 }; this.rb = 0; this.rp = 0; this.lastBar = null; this.lastPhrase = null; this.ht = 0; }
   event(e) {
-    const t = e.t, m = { kick: ['kick', 'hit'], snare: ['snare', 'hit'], breakSnare: ['breakSnare'], hat: ['hat'], bass: ['bass'], fill: ['fill'], drop: ['drop'], phraseStart: ['phrase'], stab: ['stab'],
+    const t = e.t, m = { kick: ['kick', 'hit'], snare: ['snare', 'hit'], breakSnare: ['breakSnare'], hat: ['hat'], bass: ['bass'], fill: ['fill'], drop: ['drop'], phraseStart: ['phrase'], stab: ['stab'], impact: ['impact'],
       bassNote: ['bassNote', e.dir > 0 ? 'bassUp' : e.dir < 0 ? 'bassDown' : 'bassNote'] }[e.type];
     if (m) for (const k of m) this.last[k] = t;
   }
@@ -1957,6 +2211,7 @@ class Sources {
     v.harm = c.harm || 0; v.bassLfo = c.bassLfo ?? v.harm; v.bassLfoBi = v.bassLfo * 2 - 1;
     if (c.bassPitchOk) v.bassPitch = c.bassPitch; else v.bassPitch = v.bassPitch ?? 0.5;   // letzte gültige Tonhöhe halten
     v.energy = Math.min(1, c.energyLong || 0); v.width = c.width; v.bright = Math.min(1, (c.centroid || 0) / 8000);
+    v.riser = c.riser || 0; v.keyHue = c.keyHue ?? 0; v.bassBright = c.bassBright || 0;
     // Raster-Quellen (latenzfrei)
     const P = 60 / ck.bpm, ok = ck.locked ? 1 : 0, ph = ck.beatPhase, sec = ph * P;
     v.beat = ph; v.beatBi = Math.sin(2 * Math.PI * ph); v.bar = ck.barPhase; v.barBi = Math.sin(2 * Math.PI * ck.barPhase); v.phrasePos = ck.phrasePhase;
@@ -2052,19 +2307,34 @@ class Director {
   constructor(bank, cfg) {
     this.cfg = cfg; this.bank = bank; this.auto = true; this.cur = new PresetInst(bank[0]); this.next = null;
     this.m = 1; this.mDur = 1; this.idx = { drop: 0, breakdown: 0, build: 0 };
+    this.switchN = 0; this.drops = 0; this.family = cfg.family || bank[0].family || 'grime';   // P2.13 Stilfamilie
     this.a = new Float32Array(PARAMS.length); this.b = new Float32Array(PARAMS.length); this.out = new Float32Array(NP4 * 4);
   }
-  pick(tag) { const L = this.bank.filter(p => p.tags.includes(tag)); if (!L.length) return null; const p = L[this.idx[tag] % L.length]; this.idx[tag]++; return p; }
+  // P2.13: innerhalb der aktuellen Stilfamilie wählen; gibt es dort nichts für den Zustand, aus allen
+  pick(tag) {
+    let L = this.bank.filter(p => p.tags.includes(tag)); if (!L.length) return null;
+    const F = L.filter(p => (p.family || 'grime') === this.family); if (F.length) L = F;
+    const p = L[this.idx[tag] % L.length]; this.idx[tag]++; return p;
+  }
+  get families() { return [...new Set(this.bank.map(p => p.family || 'grime'))]; }
+  // Von Hand (HUD «Stil», Taste G): f = Familie fest, null = Auto (wechselt nach familyDrops Drops / Grid-Reset)
+  setFamily(f, bpm) {
+    this.cfg.family = f; this.drops = 0;
+    if (f) { this.family = f; this.go(this.pick('drop'), 2, bpm); }
+  }
+  nextFamily() { if (this.cfg.family) return; const F = this.families; this.family = F[(F.indexOf(this.family) + 1) % F.length]; this.drops = 0; }
   go(def, beats, bpm) {
     if (!def) return;
     if (this.next && this.m < 1) this.cur = this.next;   // laufenden Morph abschliessen
+    this.switchN++;
     this.next = new PresetInst(def); this.m = beats > 0 ? 0 : 1; this.mDur = Math.max(1e-3, beats * 60 / bpm);
     if (this.m >= 1) { this.cur = this.next; this.next = null; }
   }
   event(e, bus) {
     if (!this.auto) return;
     const bpm = bus.clock.bpm;
-    if (e.type === 'drop') this.go(this.pick('drop'), 0, bpm);
+    if (e.type === 'gridReset') this.nextFamily();   // neuer Track im Mix → neue Stilfamilie
+    if (e.type === 'drop') { if (++this.drops > (this.cfg.familyDrops || 1e9)) this.nextFamily(), this.drops = 1; this.go(this.pick('drop'), 0, bpm); }
     // Modus «calm»: Presets mit calm-/build-Block bleiben und beruhigen/steigern sich selbst
     else if (e.type === 'breakdownStart') { if (this.cfg.breakdownMode === 'switch' || !this.active.calm) this.go(this.pick('breakdown'), 8, bpm); }
     else if (e.type === 'buildStart') { if (this.cfg.breakdownMode === 'switch' || !this.active.build) this.go(this.pick('build'), 4, bpm); }
@@ -2093,7 +2363,7 @@ class Director {
     return this.out;
   }
   get active() { return (this.next && this.m > 0.5 ? this.next : this.cur).def; }
-  get name() { return this.cur.def.name + (this.next ? ` → ${this.next.def.name} ${Math.round(this.m * 100)}%` : ''); }
+  get name() { return `[${this.cur.def.family || 'grime'}] ` + this.cur.def.name + (this.next ? ` → ${this.next.def.name} ${Math.round(this.m * 100)}%` : ''); }
 }
 
 // ============================================================
@@ -2115,6 +2385,11 @@ function randomPreset(tag = 'drop', seed = Math.random() * 1e9 | 0) {
   base['gl.blend'] = 0;
   if (base['g1.amount'] > 0.8 && r() < 0.3) { base['g2.amount'] = lerp(0.7, 1.1, r()); base['gl.blend'] = 1 + Math.floor(r() * 3); }   // Maske/Differenz/Stanze
   base['wv.amount'] = r() < 0.18 ? lerp(0.6, 1.2, r()) : 0;
+  // P2.14: neue Systeme – Laser als Beigabe, Simulation oder 3D-Welt gelegentlich als Hauptsystem
+  if (r() < 0.2) { base['lz.amount'] = lerp(0.5, 1.2, r()); base['lz.type'] = Math.floor(r() * 4); base['lz.chase'] = Math.floor(r() * 5); }
+  const lead2 = r();
+  if (lead2 < 0.1) { base['sm.amount'] = lerp(0.8, 1.3, r()); base['sm.type'] = Math.floor(r() * 3); base['g1.amount'] *= 0.3; }
+  else if (lead2 < 0.2) { base['w3.amount'] = lerp(1, 1.4, r()); base['w3.type'] = [0, 2, 3, 4][Math.floor(r() * 4)]; base['g1.amount'] *= 0.3; base['co.exposure'] = lerp(1.6, 2.4, r()); }
   if (base['g2.amount'] && base['g2.type'] === base['g1.type']) base['g2.type'] = (base['g1.type'] + 3) % 10;
   if (base['g1.amount'] > 0.8) {   // Generator führt: scharf (wenig Nachleuchten), Felder nur als Beigabe, Belichtung zurückhaltend
     if (base['g1.type'] !== 8 && base['g1.type'] !== 9) base['fb.decay'] = lerp(0.6, 0.86, r());
@@ -2154,11 +2429,18 @@ const WGSL_HEAD = () => `
 // rph = Taktphase, bdur = Taktdauer s, lfo = Bass-LFO 0..1
 struct Sys { res: vec2f, time: f32, aspect: f32, beat: f32, bar: f32, dt: f32, frame: f32, n0: f32, n1: f32, n2: f32, n3: f32,
   ek: f32, es: f32, eh: f32, ck: f32, cs: f32, ch: f32, head: f32, tk: f32, ts: f32, rph: f32, bdur: f32, lfo: f32,
-  sk: f32, ss: f32, rdInit: f32, pad: f32 };   // sk/ss = 1 im ersten Frame nach Kick/Snare, rdInit = Kultur neu anlegen
+  sk: f32, ss: f32, rdInit: f32, pad: f32,   // sk/ss = 1 im ersten Frame nach Kick/Snare, rdInit = Kultur neu anlegen
+  tint: array<vec4f, 10>,
+  fx: vec4f, fx2: vec4f, fx3: vec4f };   // P2.13: fx = Strobe, Blackout/Freeze, Impact, Übergang 0..1 · fx2 = Übergangstyp, Build-Spannung, Riser, Seed · fx3 = Laser-Maske (Bits), Laser-Pegel   // P2.10: Farbe pro Ebene (rgb linear, Luminanz 1) + w = Dry-Anteil · 0 g1 · 1 g2 · 2 pt · 3 sd · 4 rb · 5 wv · 6 fd/st · 7 3D · 8 Simulation · 9 Laser
 struct Params { v: array<vec4f, ${NP4}> };
 const TAU = 6.2831853;
 ${PARAMS.map((p, i) => `const ${p[0].replace('.', '_').toUpperCase()}: u32 = ${i}u;`).join('\n')}
 fn pv(i: u32) -> f32 { return prm.v[i / 4u][i % 4u]; }
+// 2.15c: atan2(0, 0) ist auf manchen GPUs NaN (genau auf dem Bildfokus/der Tunnelachse) → NaN im Feedback frisst das Bild auf
+fn atan2s(y: f32, x: f32) -> f32 { return atan2(y, select(x, 1e-7, abs(x) < 1e-7 && abs(y) < 1e-7)); }
+// NaN/Inf → 0, sonst [0, 6e4] (rgba16float läuft bei 65504 über). Vergleich mit NaN ist immer falsch.
+fn fin3(c: vec3f) -> vec3f { return clamp(select(vec3f(0.0), c, abs(c) < vec3f(6.0e4)), vec3f(0.0), vec3f(6.0e4)); }
+fn finS(v: vec4f) -> vec4f { return clamp(select(vec4f(0.0), v, abs(v) < vec4f(6.0e4)), vec4f(-6.0e4), vec4f(6.0e4)); }
 fn hash21(p: vec2f) -> f32 { var q = fract(p * vec2f(123.34, 456.21)); q = q + dot(q, q + 45.32); return fract(q.x * q.y); }
 fn hash11(x: f32) -> f32 { return fract(sin(x * 127.1) * 43758.5453); }
 fn hash22(p: vec2f) -> vec2f { return vec2f(hash21(p), hash21(p + vec2f(19.19, 7.3))); }
@@ -2175,6 +2457,10 @@ fn curl(p: vec2f) -> vec2f {
 }
 fn rot2(a: f32) -> mat2x2f { let c = cos(a); let s = sin(a); return mat2x2f(c, s, -s, c); }
 fn focal() -> vec2f { return vec2f(pv(LY_X), pv(LY_Y)); }
+// Ausgabe der Inject-Ebenen (P2.10): Ziel 0 = Feedback-Schleife, Ziel 1 = trockene Ebene (am Feedback vorbei)
+struct IO { @location(0) fb: vec4f, @location(1) dry: vec4f };
+fn emitC(c: vec3f, li: u32) -> IO { let w = sys.tint[li].w; var o: IO; o.fb = vec4f(c * (1.0 - w), 1.0); o.dry = vec4f(c * w, 1.0); return o; }
+fn emit(v: f32, li: u32) -> IO { return emitC(v * sys.tint[li].rgb, li); }
 struct VO { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
 @vertex fn vsFull(@builtin(vertex_index) i: u32) -> VO {
   var p = array<vec2f, 3>(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
@@ -2203,6 +2489,8 @@ fn tgtPos(seed: f32) -> vec2f {
 }`;
 const WGSL_COMPUTE = `${BIND_SP}
 @group(0) @binding(2) var<storage, read_write> parts: array<Particle>;
+@group(0) @binding(3) var sampV: sampler;
+@group(0) @binding(4) var velT: texture_2d<f32>;   // P2.12: Geschwindigkeitsfeld des Fluids (Partikel treiben mit, pt.fluid)
 ${WGSL_PART}
 @compute @workgroup_size(256) fn main(@builtin(global_invocation_id) gid: vec3u) {
   let i = gid.x; if (i >= arrayLength(&parts)) { return; }
@@ -2215,10 +2503,14 @@ ${WGSL_PART}
   f += dir * pv(PT_BURST) * (0.6 + hash11(q.seed * 7.0));
   f += vec2f(sign(q.p.y) * pv(PT_SHEAR), 0.0);
   f += dir * pv(PT_WOBBLE) * sin(q.seed * 9.0 + r * 4.0);
+  let fu = clamp(vec2f((q.p.x + pv(LY_X)) / sys.aspect * 0.5 + 0.5, 0.5 - (q.p.y + pv(LY_Y)) * 0.5), vec2f(0.0), vec2f(1.0));
+  let fv = textureSampleLevel(velT, sampV, fu, 0.0).xy;
+  f += vec2f(fv.x, -fv.y) * pv(PT_FLUID) * 1.5;
   q.v = (q.v + f * dt) * pow(pv(PT_DRAG), dt * 60.0);
   q.p += q.v * dt;
   q.life -= dt * (0.08 + 0.12 * hash11(q.seed));
-  if (q.life < 0.0 || abs(q.p.x) > sys.aspect * 1.3 || abs(q.p.y) > 1.3) {
+  let ok = abs(q.p.x) + abs(q.p.y) + abs(q.v.x) + abs(q.v.y) < 1.0e4;   // falsch bei NaN/Inf
+  if (!ok || q.life < 0.0 || abs(q.p.x) > sys.aspect * 1.3 || abs(q.p.y) > 1.3) {
     let j = vec2f(hash11(q.seed + sys.time), hash11(q.seed * 3.1 + sys.time)) - 0.5;
     q.p = tg + j * 0.04; q.v = vec2f(0.0); q.life = 1.0;
   }
@@ -2235,7 +2527,20 @@ struct VP { @builtin(position) pos: vec4f, @location(0) a: f32 };
   o.a = (0.35 + min(length(q.v) * 1.5, 1.5)) * smoothstep(0.0, 0.15, q.life) * smoothstep(1.0, 0.9, q.life) * pv(PT_AMOUNT);
   return o;
 }
-@fragment fn fs(in: VP) -> @location(0) vec4f { return vec4f(vec3f(in.a * 0.05), 1.0); }`;
+@fragment fn fs(in: VP) -> IO { return emit(in.a * 0.05, 2u); }
+// P2.12 Partikel-Spuren: Quads, in Bewegungsrichtung gestreckt (Spur ohne Feedback), Breite pt.psize Pixel
+struct VQ { @builtin(position) pos: vec4f, @location(0) a: f32, @location(1) e: vec2f };
+@vertex fn vsQuad(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VQ {
+  var C = array<vec2f, 6>(vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, 1.0));
+  let q = parts[ii]; let c = C[vi]; var o: VQ;
+  let sp = length(q.v); let dir = select(vec2f(1.0, 0.0), q.v / sp, sp > 1e-5); let nr = vec2f(-dir.y, dir.x);
+  let w = pv(PT_PSIZE) / sys.res.y; let L = w + sp * pv(PT_STREAK) * 0.06;
+  let pp = q.p + focal() - dir * L * (c.x * 0.5 + 0.5) * 0.9 + dir * w * c.x * 0.1 + nr * w * c.y;
+  o.pos = vec4f(pp.x / sys.aspect, pp.y, 0.0, 1.0); o.e = c;
+  o.a = (0.35 + min(sp * 1.5, 1.5)) * smoothstep(0.0, 0.15, q.life) * smoothstep(1.0, 0.9, q.life) * pv(PT_AMOUNT) * (w * 2.0 / max(L, w)) ;
+  return o;
+}
+@fragment fn fsQuad(in: VQ) -> IO { let g = (1.0 - abs(in.e.y)) * (0.4 + 0.6 * (in.e.x * 0.5 + 0.5)); return emit(in.a * g * 0.05, 2u); }`;
 const WGSL_RIBBON = `${BIND_SP}
 @group(0) @binding(2) var<uniform> hist: array<vec4f, 64>;
 fn hv(i: u32) -> f32 { return hist[min(i, 255u) / 4u][min(i, 255u) % 4u]; }
@@ -2254,7 +2559,7 @@ struct VR { @builtin(position) pos: vec4f, @location(0) a: f32 };
   let p = c0 + nr * h * pv(RB_AMP) + nr * side * pv(RB_WIDTH) / sys.res.y + focal();
   var o: VR; o.pos = vec4f(p.x / sys.aspect, p.y, 0.0, 1.0); o.a = pv(RB_AMOUNT) * (0.4 + 0.6 * abs(h)); return o;
 }
-@fragment fn fs(in: VR) -> @location(0) vec4f { return vec4f(vec3f(in.a * 0.6), 1.0); }`;
+@fragment fn fs(in: VR) -> IO { return emit(in.a * 0.6, 4u); }`;
 const WGSL_FIELD = `${BIND_SP}
 @group(0) @binding(2) var<uniform> stamps: array<vec4f, 32>;
 @group(0) @binding(3) var<uniform> hist: array<vec4f, 64>;
@@ -2314,12 +2619,14 @@ fn stampsVal(p: vec2f) -> f32 {
   }
   return acc * pv(ST_AMOUNT);
 }
-@fragment fn fs(in: VO) -> @location(0) vec4f {
+@fragment fn fs(in: VO) -> IO {
   let p = vec2f((in.uv.x * 2.0 - 1.0) * sys.aspect, 1.0 - in.uv.y * 2.0);
   let v = field(p, in.uv.y) * 0.6 + stampsVal(p);
-  return vec4f(vec3f(v), 1.0);
+  return emit(v, 6u);
 }`;
 const WGSL_SDF = `${BIND_SP}
+@group(0) @binding(2) var sampS: sampler;
+@group(0) @binding(3) var envT: texture_2d<f32>;   // P2.11: letztes Feedback-Bild als Umgebung für Spiegelungen (Chrom)
 fn sdBox(p: vec3f, b: vec3f) -> f32 { let q = abs(p) - b; return length(max(q, vec3f(0.0))) + min(max(q.x, max(q.y, q.z)), 0.0); }
 fn modv(x: vec3f, c: f32) -> vec3f { return x - c * floor(x / c) - c * 0.5; }
 fn smin(a: f32, b: f32, k: f32) -> f32 { let h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0); return mix(b, a, h) - k * h * (1.0 - h); }
@@ -2329,7 +2636,7 @@ fn scene(p0: vec3f, zc: f32) -> f32 {
   let tw = rot2(p.z * pv(SD_TWIST) * 0.3); let xy = tw * p.xy; p = vec3f(xy, p.z);
   if (sc == 0u) {
     var q = p; q.z = q.z - c * floor(q.z / c) - c * 0.5;
-    let R = 1.3 + dsp * 0.4 * sin(p.z * 1.7 + atan2(p.y, p.x) * 3.0 + sys.time * 2.0);
+    let R = 1.3 + dsp * 0.4 * sin(p.z * 1.7 + atan2s(p.y, p.x) * 3.0 + sys.time * 2.0);
     return length(vec2f(length(q.xy) - R, q.z)) - 0.025 * (1.0 + pul * 1.5);
   }
   if (sc == 1u) {
@@ -2353,6 +2660,23 @@ fn scene(p0: vec3f, zc: f32) -> f32 {
       d = smin(d, length(q - cc) - (0.42 + 0.12 * pul), 0.55);
     }
     return d + sin(q.x * 7.0 + sys.time * 2.0) * sin(q.y * 6.0) * sin(q.z * 5.0) * 0.04 * (dsp + pul);
+  }
+  if (sc == 6u) {   // P2.11 Halle: Betonpfeiler links/rechts, Decke mit Lichtschlitzen, Boden
+    var q = p; let cz = floor(q.z / c); q.z = q.z - c * cz - c * 0.5;
+    let hh = hash11(cz * 1.7);
+    let pil = sdBox(vec3f(abs(q.x) - 2.4 - 0.3 * hh, q.y, q.z), vec3f(0.35 + 0.1 * pul, 3.0, 0.35 + 0.25 * hh));
+    let flo = p.y + 1.2; let cei = 2.6 - p.y + step(0.6, hash11(cz * 3.1)) * 0.3 * step(abs(q.z), 0.25);
+    return min(min(pil, flo), cei + dsp * 0.3 * sin(p.x * 2.0 + sys.time));
+  }
+  if (sc == 7u) {   // P2.11 Chrom: flüssiges Metall, Bass-LFO verformt, Kick schlägt ein
+    var q = p - vec3f(0.0, 0.0, zc + 4.0);
+    let rb = rot2(sys.time * 0.17); let xz = rb * q.xz; q = vec3f(xz.x, q.y, xz.y);
+    var d = length(q) - 1.15 - 0.25 * pul;
+    for (var i = 0; i < 4; i++) {
+      let fi = f32(i); let cc = vec3f(sin(sys.time * 0.6 + fi * 1.7), cos(sys.time * 0.47 + fi * 2.3), sin(sys.time * 0.39 + fi)) * (1.1 + dsp * 0.5);
+      d = smin(d, length(q - cc) - 0.45, 0.6);
+    }
+    return d + sin(q.x * 5.0 + sys.time * 3.0 + sys.n3 * 2.0) * sin(q.y * 4.0 - sys.time) * sin(q.z * 4.5) * (0.06 + 0.1 * dsp);
   }
   if (sc == 5u) {   // Gates: Korridor aus schief stehenden Rahmen
     var q = p; let cz = floor(q.z / c); q.z = q.z - c * cz - c * 0.5;
@@ -2386,20 +2710,37 @@ fn scene(p0: vec3f, zc: f32) -> f32 {
     t += d * 0.85; steps += 1.0;
     if (t > 28.0) { break; }
   }
-  var col = glow * pv(SD_GLOW);
+  var col = vec3f(glow * pv(SD_GLOW));
   if (hit > 0.0) {
     let p = ro + rd * t; let e = vec2f(0.002, 0.0);
-    let n = normalize(vec3f(scene(p + e.xyy, zc) - scene(p - e.xyy, zc), scene(p + e.yxy, zc) - scene(p - e.yxy, zc), scene(p + e.yyx, zc) - scene(p - e.yyx, zc)));
-    col += pow(1.0 - abs(dot(n, -rd)), 4.0) * 1.2;   // nur Kanten/Glanz, keine Flächenhelligkeit (Feedback würde sie aufsummieren)
+    let n = normalize(vec3f(scene(p + e.xyy, zc) - scene(p - e.xyy, zc), scene(p + e.yxy, zc) - scene(p - e.yxy, zc), scene(p + e.yyx, zc) - scene(p - e.yyx, zc)) + vec3f(0.0, 0.0, 1e-7));
+    col += pow(clamp(1.0 - abs(dot(n, -rd)), 0.0, 1.0), 4.0) * 1.2 * (1.0 - 0.6 * pv(SD_LIT));   // Kanten/Glanz (bis P2.10 allein, Flächen würden im Feedback aufsummieren)
+    // P2.11 Licht: Key-Licht (Winkel = Bass-Tonhöhe), weicher Schatten, AO, Spiegelung des Feedback-Bildes (Chrom). Sinnvoll mit sd.dry ≈ 1.
+    let lit = pv(SD_LIT);
+    if (lit > 0.001) {
+      let la = sys.n2 * TAU; let L = normalize(vec3f(cos(la) * 0.8, 0.9, sin(la) * 0.5 - 0.3));
+      var sh = 1.0; var st = 0.03;
+      for (var k = 0; k < 18; k++) { let h = scene(p + n * 0.004 + L * st, zc); sh = min(sh, 10.0 * h / st); st += clamp(h, 0.03, 0.4); if (sh < 0.01 || st > 8.0) { break; } }
+      sh = clamp(sh, 0.0, 1.0);
+      var ao = 0.0; for (var k = 1; k <= 4; k++) { let hk = f32(k) * 0.08; ao += (hk - scene(p + n * hk, zc)) / f32(k); }
+      ao = clamp(1.0 - ao * 2.5, 0.0, 1.0);
+      let H = normalize(L - rd); let dif = max(dot(n, L), 0.0); let spc = pow(max(dot(n, H), 0.0), 64.0);
+      let chrome = select(0.0, 1.0, u32(round(pv(SD_SCENE))) == 7u);
+      let r = reflect(rd, n); let env = textureSampleLevel(envT, sampS, clamp(r.xy * vec2f(0.5, -0.5) + 0.5, vec2f(0.0), vec2f(1.0)), 0.0).rgb;
+      let fres = 0.04 + 0.96 * pow(1.0 - max(dot(n, -rd), 0.0), 5.0);
+      let surf = (0.02 + dif * sh * 0.7) * ao * (1.0 - chrome * 0.85) + spc * sh * 1.4 + chrome * (env * (0.4 + fres) * 1.6 + fres * 0.3) + sys.ek * 0.25 * ao;
+      col += surf * lit;
+    }
   }
   col *= exp(-t * 0.09) * pv(SD_AMOUNT);
-  return vec4f(vec3f(col), 1.0);
+  return vec4f(col * sys.tint[3].rgb, 1.0);
 }`;
 const WGSL_WARP = `${BIND_SP}
 @group(0) @binding(2) var samp: sampler;
 @group(0) @binding(3) var prev: texture_2d<f32>;
 @group(0) @binding(4) var inj: texture_2d<f32>;
 @group(0) @binding(5) var sdf: texture_2d<f32>;
+@group(0) @binding(6) var scene3: texture_2d<f32>;
 fn toP(uv: vec2f) -> vec2f { return vec2f((uv.x * 2.0 - 1.0) * sys.aspect, 1.0 - uv.y * 2.0); }
 fn toUV(p: vec2f) -> vec2f { return vec2f((p.x / sys.aspect + 1.0) * 0.5, (1.0 - p.y) * 0.5); }
 fn ops(p: vec2f, uvy: f32) -> vec2f {
@@ -2419,7 +2760,7 @@ fn ops(p: vec2f, uvy: f32) -> vec2f {
   let q = ops(p0, in.uv.y);
   // Kaleidoskop/Spiegel als FARB-Mischung (Koordinaten-Mischung verzerrt einseitig)
   let r0 = length(p0); let seg = TAU / max(2.0, round(pv(FB_KALEIDON)));
-  let ka = abs(fract(atan2(p0.y, p0.x) / seg + 0.5) - 0.5) * seg;
+  let ka = abs(fract(atan2s(p0.y, p0.x) / seg + 0.5) - 0.5) * seg;
   let qk = ops(vec2f(cos(ka), sin(ka)) * r0, in.uv.y);
   let qm = ops(vec2f(abs(p0.x), p0.y), in.uv.y);
   var uv = toUV(q + f); let px = 1.0 / sys.res;
@@ -2436,35 +2777,113 @@ fn ops(p: vec2f, uvy: f32) -> vec2f {
   var sm = col;
   for (var k = 1; k <= 4; k++) { sm = max(sm, textureSample(prev, samp, uv - sdir * f32(k)).rgb * (1.0 - f32(k) * 0.13)); }
   col = mix(col, sm, min(1.0, pv(FB_SMEAR) * 3.0) * 0.85);
+  // Pixel-Sort (P2.12): Läufe über der Schwelle nehmen den hellsten Wert des Laufs an → harte, gerade Kanten statt weicher Schlieren
+  if (pv(FB_SORT) > 0.001) {
+    let thr = pv(FB_SORTTHR) * 1.2; let sa = pv(FB_SMEARANG) + 1.5708;
+    let sdv = vec2f(cos(sa), sin(sa)) * px * mix(2.0, 10.0, pv(FB_SORT));
+    var run = col;
+    for (var k = 1; k < 12; k++) {
+      let c = textureSampleLevel(prev, samp, uv - sdv * f32(k), 0.0).rgb;
+      if (dot(c, vec3f(0.3333)) < thr) { break; }
+      run = max(run, c);
+    }
+    col = mix(col, run, step(thr, dot(cC, vec3f(0.3333))) * pv(FB_SORT));
+  }
   col = mix(col, textureSample(prev, samp, toUV(qk + f)).rgb, pv(FB_KALEIDO));
   col = mix(col, textureSample(prev, samp, toUV(qm + f)).rgb, pv(FB_MIRROR));
   // Farbdrehung im Feedback (um die Grauachse)
   let hA = pv(FB_HUE) * TAU; let k = vec3f(0.57735);
   col = col * cos(hA) + cross(k, col) * sin(hA) + k * dot(k, col) * (1.0 - cos(hA));
   let edge = smoothstep(0.0, 0.015, uv.x) * smoothstep(1.0, 0.985, uv.x) * smoothstep(0.0, 0.015, uv.y) * smoothstep(1.0, 0.985, uv.y);
-  col = max(col * pv(FB_DECAY) * edge - vec3f(0.0025), vec3f(0.0));
-  col += textureSample(inj, samp, in.uv).rgb + textureSample(sdf, samp, in.uv).rgb;
+  // Freeze (Pre-Drop, P2.13): Bild steht, keine neuen Ebenen
+  let fz = sys.fx.y;
+  col = mix(max(col * pv(FB_DECAY) * edge - vec3f(0.0025), vec3f(0.0)), textureSample(prev, samp, in.uv).rgb, fz);
+  col += (textureSample(inj, samp, in.uv).rgb + textureSample(sdf, samp, in.uv).rgb * (1.0 - sys.tint[3].w) + textureSample(scene3, samp, in.uv).rgb * (1.0 - sys.tint[7].w)) * (1.0 - fz);
+  col *= 1.0 - step(0.93, sys.fx.z);   // Impact: der erste Frame löscht das Feedback, die neue Szene startet sauber
   col = col / (1.0 + col * 0.06);   // weiche Begrenzung: Feedback läuft nicht in Weiss
-  return vec4f(col, 1.0);
+  return vec4f(fin3(col), 1.0);       // nie NaN/Inf ins Feedback (würde sich ausbreiten)
 }`;
+// Bloom als Mip-Kette (P2.10): Down 13-Tap (erste Stufe mit weicher Schwelle + Karis-Mittel gegen Glühwürmchen), Up mit Tent-Filter, additiv.
 const WGSL_BLOOM = `${BIND_SP}
 @group(0) @binding(2) var samp: sampler;
 @group(0) @binding(3) var src: texture_2d<f32>;
-@fragment fn fs(in: VO) -> @location(0) vec4f {
-  let px = 4.0 / sys.res; var acc = vec3f(0.0); var w = 0.0;
-  for (var k = 0; k < 16; k++) {
-    let a = f32(k) * 2.39996; let rr = sqrt(f32(k) + 0.5) / 4.0;
-    let o = vec2f(cos(a), sin(a)) * rr * 3.0 * px;
-    let c = textureSample(src, samp, in.uv + o).rgb; let ww = 1.0 - rr * 0.7;
-    acc += max(c - vec3f(max(0.3, 0.75 - 0.1 * pv(CO_BLOOM))), vec3f(0.0)) * ww; w += ww;
+@group(0) @binding(4) var dryT: texture_2d<f32>;
+@group(0) @binding(5) var sdfT: texture_2d<f32>;
+@group(0) @binding(6) var scene3: texture_2d<f32>;
+fn sceneAt(uv: vec2f) -> vec3f { return fin3(sceneAt0(uv)); }
+fn sceneAt0(uv: vec2f) -> vec3f { return (textureSampleLevel(src, samp, uv, 0.0).rgb + textureSampleLevel(dryT, samp, uv, 0.0).rgb) * (1.0 - pv(W3_HIDE2D)) + textureSampleLevel(sdfT, samp, uv, 0.0).rgb * sys.tint[3].w
+  + textureSampleLevel(scene3, samp, uv, 0.0).rgb * sys.tint[7].w; }
+fn lumaW(c: vec3f) -> f32 { return 1.0 / (1.0 + max(c.r, max(c.g, c.b))); }
+fn thr(c: vec3f) -> vec3f {
+  let t = max(0.3, 0.75 - 0.1 * pv(CO_BLOOM)); let k = t * 0.5;   // weiches Knie
+  let br = max(c.r, max(c.g, c.b)); var rq = clamp(br - t + k, 0.0, 2.0 * k); rq = rq * rq / (4.0 * k + 1e-5);
+  return c * max(rq, br - t) / max(br, 1e-5);
+}
+// P2.15b: Standbild für Übergänge = ganze Szene, wie sie ins Composite geht (vorher nur das Feedback → bei trockenen Ebenen schwarz)
+@fragment fn fsSnap(in: VO) -> @location(0) vec4f { return vec4f(sceneAt(in.uv), 1.0); }
+@fragment fn fsDown0(in: VO) -> @location(0) vec4f {
+  let px = 1.0 / vec2f(textureDimensions(src));
+  // 4 Blöcke à 4 Taps, je Block Karis-gewichtet (1 / (1 + Helligkeit))
+  var acc = vec3f(0.0); var wsum = 0.0;
+  for (var j = 0; j < 4; j++) {
+    let o = vec2f(f32(j % 2) * 2.0 - 1.0, f32(j / 2) * 2.0 - 1.0) * px;
+    let c = (sceneAt(in.uv + o) + sceneAt(in.uv + o + vec2f(px.x, 0.0)) + sceneAt(in.uv + o + vec2f(0.0, px.y)) + sceneAt(in.uv + o + px)) * 0.25;
+    let w = lumaW(c); acc += thr(c) * w; wsum += w;
   }
-  return vec4f(acc / w, 1.0);
+  return vec4f(acc / wsum, 1.0);
+}
+@fragment fn fsDown(in: VO) -> @location(0) vec4f {
+  _ = sys.frame; _ = pv(0u);   // gleiches Bind-Layout wie die anderen Pässe
+  let px = 1.0 / vec2f(textureDimensions(src)); let uv = in.uv;
+  let A = textureSampleLevel(src, samp, uv + px * vec2f(-2.0, -2.0), 0.0).rgb; let B = textureSampleLevel(src, samp, uv + px * vec2f(0.0, -2.0), 0.0).rgb;
+  let C = textureSampleLevel(src, samp, uv + px * vec2f(2.0, -2.0), 0.0).rgb; let D = textureSampleLevel(src, samp, uv + px * vec2f(-1.0, -1.0), 0.0).rgb;
+  let E = textureSampleLevel(src, samp, uv + px * vec2f(1.0, -1.0), 0.0).rgb; let F = textureSampleLevel(src, samp, uv + px * vec2f(-2.0, 0.0), 0.0).rgb;
+  let G = textureSampleLevel(src, samp, uv, 0.0).rgb; let H = textureSampleLevel(src, samp, uv + px * vec2f(2.0, 0.0), 0.0).rgb;
+  let I = textureSampleLevel(src, samp, uv + px * vec2f(-1.0, 1.0), 0.0).rgb; let J = textureSampleLevel(src, samp, uv + px * vec2f(1.0, 1.0), 0.0).rgb;
+  let K = textureSampleLevel(src, samp, uv + px * vec2f(-2.0, 2.0), 0.0).rgb; let L = textureSampleLevel(src, samp, uv + px * vec2f(0.0, 2.0), 0.0).rgb;
+  let M = textureSampleLevel(src, samp, uv + px * vec2f(2.0, 2.0), 0.0).rgb;
+  let c = (D + E + I + J) * 0.125 + (A + B + G + F) * 0.03125 + (B + C + H + G) * 0.03125 + (F + G + L + K) * 0.03125 + (G + H + M + L) * 0.03125;
+  return vec4f(c, 1.0);
+}
+@fragment fn fsUp(in: VO) -> @location(0) vec4f {
+  _ = sys.frame; _ = pv(0u);
+  let px = 1.0 / vec2f(textureDimensions(src)); let uv = in.uv;
+  var c = textureSampleLevel(src, samp, uv, 0.0).rgb * 4.0;
+  c += (textureSampleLevel(src, samp, uv + vec2f(px.x, 0.0), 0.0).rgb + textureSampleLevel(src, samp, uv - vec2f(px.x, 0.0), 0.0).rgb
+      + textureSampleLevel(src, samp, uv + vec2f(0.0, px.y), 0.0).rgb + textureSampleLevel(src, samp, uv - vec2f(0.0, px.y), 0.0).rgb) * 2.0;
+  c += textureSampleLevel(src, samp, uv + px, 0.0).rgb + textureSampleLevel(src, samp, uv - px, 0.0).rgb
+     + textureSampleLevel(src, samp, uv + vec2f(px.x, -px.y), 0.0).rgb + textureSampleLevel(src, samp, uv + vec2f(-px.x, px.y), 0.0).rgb;
+  return vec4f(c / 16.0 * 0.6, 1.0);
 }`;
 const WGSL_COMP = `${BIND_SP}
 @group(0) @binding(2) var samp: sampler;
 @group(0) @binding(3) var fb: texture_2d<f32>;
 @group(0) @binding(4) var bloom: texture_2d<f32>;
 @group(0) @binding(5) var pal: texture_2d<f32>;
+@group(0) @binding(6) var dryT: texture_2d<f32>;
+@group(0) @binding(7) var sdfT: texture_2d<f32>;
+@group(0) @binding(8) var scene3: texture_2d<f32>;
+@group(0) @binding(9) var old: texture_2d<f32>;
+fn sceneN(uv: vec2f) -> vec3f { return fin3(sceneN0(uv)); }
+fn sceneN0(uv: vec2f) -> vec3f { return (textureSample(fb, samp, uv).rgb + textureSample(dryT, samp, uv).rgb) * (1.0 - pv(W3_HIDE2D)) + textureSample(sdfT, samp, uv).rgb * sys.tint[3].w
+  + textureSample(scene3, samp, uv).rgb * sys.tint[7].w; }
+// Übergang (P2.13, ab 2.15b im Composite): altes Standbild der ganzen Szene weicht der neuen nach Maske
+fn scene(uv: vec2f) -> vec3f {
+  let cN = sceneN(uv); let tp = sys.fx.w;
+  if (tp >= 0.999) { return cN; }
+  let tt = u32(round(sys.fx2.x)); let sd = sys.fx2.w;
+  let bs2 = vec2f(28.0) / sys.res; let bb = floor(uv / bs2); var ouv = uv;
+  if (tt == 3u) { ouv += (hash22(bb + vec2f(sd)) - 0.5) * bs2 * 8.0 * tp * tp; }
+  let oc = textureSampleLevel(old, samp, ouv, 0.0).rgb;
+  var m = tp;
+  if (tt == 1u) { let L = (1.0 - exp(-dot(oc, vec3f(0.3333)) * 2.0)) * 0.9; m = smoothstep(L, L + 0.1, tp * 1.1); }      // Luma-Wipe: Dunkles zuerst
+  else if (tt == 2u) { let p = vec2f((uv.x * 2.0 - 1.0) * sys.aspect, 1.0 - uv.y * 2.0); let Rr = tp * (sys.aspect + 1.3); m = 1.0 - smoothstep(Rr - 0.15, Rr, length(p - focal())); }   // Iris ab Bildfokus
+  else if (tt == 3u) { m = step(hash21(bb * 1.37 + vec2f(sd * 3.0)), tp * 1.05); }                                 // Datamosh: Blöcke rutschen, fallen
+  else if (tt == 4u) { let nz = fbm(uv * vec2f(sys.aspect, 1.0) * 5.0 + vec2f(sd)); m = smoothstep(nz - 0.04, nz + 0.04, tp * 1.2 - 0.1); }   // Auflösung
+  return mix(oc, cN, clamp(m, 0.0, 1.0));
+}
+// Interleaved Gradient Noise (Jimenez) als Dither – annähernd blaues Rauschen ohne Textur
+fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.06711056, 0.00583715)))); }
 @fragment fn fs(in: VO) -> @location(0) vec4f {
   var uv = in.uv;
   let fr = sys.frame;
@@ -2473,30 +2892,59 @@ const WGSL_COMP = `${BIND_SP}
   uv.x += (hash11(floor(in.pos.y * 0.5) + fr * 13.0) - 0.5) * 0.006 * pv(CO_JITTER);
   let band = floor(uv.y * 18.0) + floor(sys.time * 30.0) * 5.0;
   uv.x += step(0.65, hash11(band)) * (hash11(band + 1.0) - 0.5) * 0.12 * pv(CO_SLICE);
-  let d = uv - 0.5; let ca = pv(CO_CHROMA);
-  let c = vec3f(textureSample(fb, samp, uv + d * ca * 4.0).r, textureSample(fb, samp, uv).g, textureSample(fb, samp, uv - d * ca * 4.0).b);
+  let tn = sys.fx2.y;                                                   // Build-Spannung (P2.13): Zittern, Farbsaum, Vignette, Entsättigung
+  uv += (vec2f(hash11(fr * 3.1), hash11(fr * 5.7)) - 0.5) * 0.006 * tn * tn;
+  let d = uv - 0.5; let ca = pv(CO_CHROMA) + tn * 0.004 + sys.fx.z * 0.012;
+  let c = vec3f(scene(uv + d * ca * 4.0).r, scene(uv).g, scene(uv - d * ca * 4.0).b);
   let b = textureSample(bloom, samp, uv).rgb;
-  let lin = c + b * pv(CO_BLOOM);
-  var lum = dot(lin, vec3f(0.2126, 0.7152, 0.0722)) * (1.0 - pv(CO_FLICKER) * hash11(fr * 0.37));
+  let lin = c + b * pv(CO_BLOOM) * 0.45;
+  let fl = 1.0 - pv(CO_FLICKER) * hash11(fr * 0.37);
+  var lum = dot(lin, vec3f(0.2126, 0.7152, 0.0722)) * fl;
   // Master-Intensity hebt nur, was da ist: Luminanz 0 bleibt 0 → Hintergrund bleibt tiefschwarz
-  var l = 1.0 - exp(-lum * pv(CO_EXPOSURE) * sys.n1);
+  let ex = pv(CO_EXPOSURE) * sys.n1;
+  var l = 1.0 - exp(-lum * ex);
   l = clamp((l - 0.5) * pv(CO_CONTRAST) + 0.5, 0.0, 1.0) * step(0.0005, lum);
-  l = mix(l, 1.0 - l, pv(CO_INVERT));
-  l = clamp(l + pv(CO_FLASH) * 0.5, 0.0, 1.0);
-  let row = (round(pv(CO_PALETTE)) + 0.5) / 8.0;
-  var col = textureSample(pal, samp, vec2f(clamp(l + pv(CO_PALSHIFT) * l, 0.0, 1.0), row)).rgb;
+  let row = (round(pv(CO_PALETTE)) + 0.5) / 16.0;
+  // Weg A (Mono, wie bis P2.9): Luminanz → Gradient-Map der Palette
+  var lm = mix(l, 1.0 - l, pv(CO_INVERT));
+  lm = clamp(lm + pv(CO_FLASH) * 0.5, 0.0, 1.0);
+  let monoCol = textureSample(pal, samp, vec2f(clamp(lm + pv(CO_PALSHIFT) * lm, 0.0, 1.0), row)).rgb;
+  // Weg B (Farbe, P2.10): Farbton aus den Ebenen (Luminanz-normiert), Helligkeit exakt wie die Gradient-Map der Palette
+  // → gleiche Belichtung wie Weg A, aber jede Ebene behält ihre Farbe; Lichter laufen weich in Weiss statt im Farbton zu kippen
+  let chrom = lin / max(lum, 1e-5);
+  let lmLin = pow(dot(monoCol, vec3f(0.2126, 0.7152, 0.0722)), 2.2);
+  var cl = chrom * lmLin;
+  let pk = max(cl.r, max(cl.g, cl.b));
+  cl = mix(cl, vec3f(lmLin), smoothstep(0.55, 1.4, pk));
+  cl = cl / max(1.0, max(cl.r, max(cl.g, cl.b)));
+  var cc = pow(max(cl, vec3f(0.0)), vec3f(1.0 / 2.2));
+  let gq = dot(cc, vec3f(0.2126, 0.7152, 0.0722));
+  cc = clamp(mix(vec3f(gq), cc, pv(CO_SAT) * (1.0 - 0.5 * tn)), vec3f(0.0), vec3f(1.0));
+  cc = mix(cc, monoCol, step(lum, 0.0005) * pv(CO_INVERT));            // invertierter Hintergrund: Palettenfarbe
+  let kh = sys.fx3.z * pv(CO_KEYHUE) * TAU; let kk = vec3f(0.57735);                     // Tonart → Farbton (P2.15)
+  cc = clamp(cc * cos(kh) + cross(kk, cc) * sin(kh) + kk * dot(kk, cc) * (1.0 - cos(kh)), vec3f(0.0), vec3f(1.0));
+  var col = mix(cc, monoCol, pv(CO_MONO));
   // Halation: warmer Rand um helle Stellen (Film)
   col += vec3f(1.0, 0.28, 0.16) * dot(b, vec3f(0.33)) * pv(CO_HALATION) * sys.n1;
   let dv = d * vec2f(sys.aspect, 1.0);
-  col *= clamp(1.0 - pv(CO_VIGNETTE) * dot(dv, dv) * 0.7, 0.0, 1.0);
+  col *= clamp(1.0 - (pv(CO_VIGNETTE) + tn * 0.9) * dot(dv, dv) * 0.7, 0.0, 1.0);
+  // Dramaturgie (P2.13): Impact = ein Negativ-Frame, dann heisser Abklang · Strobe = hellste Palettenfarbe · Blackout vor dem Drop
+  let im = sys.fx.z;
+  col = mix(col, vec3f(1.0) - col, step(0.93, im));
+  col *= 1.0 + im * 1.2;
+  let top = textureSample(pal, samp, vec2f(0.97, row)).rgb;
+  col = mix(col, top / max(0.6, max(top.r, max(top.g, top.b))), sys.fx.x);
+  col *= 1.0 - sys.fx.y * 0.94;
   col *= 1.0 - pv(CO_SCAN) * 0.35 * step(0.5, fract(in.pos.y * 0.5));
   // Staub/Kratzer: selten, hell
   let dust = step(0.9993, hash21(floor(in.pos.xy * 0.5) + fr * vec2f(0.13, 0.71))) + step(0.9985, hash11(floor(in.pos.x * 0.5) + floor(sys.time * 12.0) * 31.0)) * 0.5;
   col += vec3f(dust * pv(CO_DUST) * 0.6);
   // Grain nur auf Bildinhalt (schwarz bleibt schwarz)
-  let g = (hash21(in.pos.xy + fract(sys.time * 7.0) * vec2f(113.0, 71.0)) - 0.5) * pv(CO_GRAIN);
-  col += vec3f(g) * smoothstep(0.0, 0.12, l);
-  return vec4f(max(col, vec3f(0.0)), 1.0);
+  let gr = (hash21(in.pos.xy + fract(sys.time * 7.0) * vec2f(113.0, 71.0)) - 0.5) * pv(CO_GRAIN);
+  col += vec3f(gr) * smoothstep(0.0, 0.12, l);
+  // Dither ±½ LSB gegen Banding, nur wo Bild ist
+  col += (ign(in.pos.xy + fract(fr * 0.618) * 113.0) - 0.5) / 255.0 * sys.pad * step(0.0005, lum);
+  return vec4f(clamp(fin3(col), vec3f(0.0), vec3f(1.0)), 1.0);
 }`;
 
 // Generator-Layer (P2.7): zwei Slots, je ein Bildsystem, gezeichnet aus dem Audio-Verlauf (Textur 256 × 8:
@@ -2626,7 +3074,7 @@ fn gSlabs(s: u32, p: vec2f) -> f32 {
 fn gOrbits(s: u32, p: vec2f) -> f32 {
   let f = focal(); var q = rot2(gp(s, 6u)) * (p - f); q.y /= max(0.2, 1.0 - 0.65 * clamp(gp(s, 8u) - 0.5, 0.0, 1.0));
   let sc = gp(s, 2u); let n = 3.0 + floor(gp(s, 4u) * 9.0); let re = gp(s, 5u);
-  let r = length(q) / sc; let a01 = atan2(q.y, q.x) / TAU + 0.5;
+  let r = length(q) / sc; let a01 = atan2s(q.y, q.x) / TAU + 0.5;
   let rr = (r - 0.12) / 0.075; let i = round(rr);
   if (i < 0.0 || i >= n) { return 0.0; }
   let line = aa((rr - i) * 0.075 * sc, PX() * gp(s, 7u));
@@ -2646,7 +3094,7 @@ fn gSonar(s: u32, p: vec2f) -> f32 {
   let f = focal(); let q = rot2(gp(s, 6u)) * (p - f); let sc = gp(s, 2u);
   let r = length(q) / sc;
   if (r > 1.05) { return 0.0; }
-  let a01 = fract(atan2(q.y, q.x) / TAU + 1.0);
+  let a01 = fract(atan2s(q.y, q.x) / TAU + 1.0);
   let spd = max(0.05, abs(gp(s, 3u)));
   let sweep = fract(sys.bar * spd);
   let behind = fract(sweep - a01);
@@ -2934,18 +3382,21 @@ fn gen(s: u32, p: vec2f, uv: vec2f) -> f32 {
     default: { return gCipher(s, p); }
   }
 }
-@fragment fn fs(in: VO) -> @location(0) vec4f {
+@fragment fn fs(in: VO) -> IO {
   let p = vec2f((in.uv.x * 2.0 - 1.0) * sys.aspect, 1.0 - in.uv.y * 2.0);
   var a = 0.0; var b = 0.0;
   if (gp(0u, 0u) > 0.001) { a = gen(0u, p, in.uv) * gp(0u, 0u); }
   if (gp(1u, 0u) > 0.001) { b = gen(1u, p, in.uv) * gp(1u, 0u); }
   // Mischung der Slots: 0 addieren · 1 Slot 2 ist Maske für Slot 1 · 2 Differenz · 3 Slot 2 stanzt Slot 1 aus
+  // P2.10: jeder Slot in seiner eigenen Farbe (Tint), Trocken-Anteil je Slot
+  let ta = sys.tint[0].rgb; let tb = sys.tint[1].rgb;
   let m = u32(round(pv(GL_BLEND)));
-  var c = a + b;
-  if (m == 1u) { c = a * smoothstep(0.03, 0.35, b) * 1.4 + b * 0.06; }
-  else if (m == 2u) { c = abs(a - b) * 1.2; }
-  else if (m == 3u) { c = a * (1.0 - smoothstep(0.03, 0.3, b)) + b * 0.12; }
-  return vec4f(vec3f(c * 0.6), 1.0);
+  var ca = a * ta; var cb = b * tb;
+  if (m == 1u) { ca = a * smoothstep(0.03, 0.35, b) * 1.4 * ta; cb = b * 0.06 * tb; }
+  else if (m == 2u) { ca = abs(a * ta - b * tb) * 1.2; cb = vec3f(0.0); }
+  else if (m == 3u) { ca = a * (1.0 - smoothstep(0.03, 0.3, b)) * ta; cb = b * 0.12 * tb; }
+  let wa = sys.tint[0].w; let wb = sys.tint[1].w;
+  var o: IO; o.fb = vec4f((ca * (1.0 - wa) + cb * (1.0 - wb)) * 0.6, 1.0); o.dry = vec4f((ca * wa + cb * wb) * 0.6, 1.0); return o;
 }`;
 
 // Reaction-Diffusion-Schritt (Gray-Scott). Gespeichert: r = 1 − A (damit «gelöscht» = A 1), g = B.
@@ -3004,14 +3455,401 @@ struct VW { @builtin(position) pos: vec4f, @location(0) a: f32, @location(1) e: 
   let speedPx = len * sys.res.y * 0.5;
   o.a = pv(WV_AMOUNT) * (1.0 - 0.75 * k / cps) * clamp(2.5 / max(speedPx, 0.5), 0.12, 1.0); o.e = y; return o;
 }
-@fragment fn fs(in: VW) -> @location(0) vec4f { let g = pow(max(0.0, 1.0 - abs(in.e)), 1.5); return vec4f(vec3f(in.a * g * 0.3), 1.0); }`;
+@fragment fn fs(in: VW) -> IO { let g = pow(max(0.0, 1.0 - abs(in.e)), 1.5); return emit(in.a * g * 0.3, 5u); }`;
 
+// ============================================================
+// 3D-KERN (P2.11): Kamera-Rig, Instanz-Renderer mit Tiefenpuffer + MSAA, Sprites
+// Welten (w3.type): 0 Skyline · 1 LED-Wand · 2 Monolith-Halle · 3 Voxel-Feld · 4 Attraktor (Sprites)
+// ============================================================
+const WGSL_CAM = `
+struct Cam { vp: mat4x4f, pos: vec4f, right: vec4f, up: vec4f, fwd: vec4f, misc: vec4f };   // misc: travel, kick-Hüllkurve, Lichtwinkel, Zeit seit Schnitt
+struct Inst { p: vec4f, s: vec4f, c: vec4f };   // p.xyz Mitte, p.w Zufall · s.xyz halbe Grösse, s.w Emission · c.rgb Farbe (x Tint), c.w Art (0 Quader, 1 Fenster, 2 Bildschirm)
+`;
+const WGSL_WORLD_CS = `${BIND_SP}
+${WGSL_CAM}
+@group(0) @binding(2) var<uniform> cam: Cam;
+@group(0) @binding(3) var<storage, read_write> inst: array<Inst>;
+@group(0) @binding(4) var sampR: sampler;
+@group(0) @binding(5) var histT: texture_2d<f32>;
+@group(0) @binding(6) var prevT: texture_2d<f32>;
+fn hb(row: f32, age: f32) -> vec4f { let u = (sys.head - clamp(age, 0.0, 1.0) * 254.0) / 256.0; return textureSampleLevel(histT, sampR, vec2f(u, (row + 0.5) / 8.0), 0.0); }
+fn spec(x: f32, age: f32) -> f32 { let r = clamp(x, 0.0, 1.0) * 6.0; let r0 = floor(r); return mix(hb(r0, age).r, hb(min(r0 + 1.0, 6.0), age).r, r - r0); }
+@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) gid: vec3u) {
+  let i = gid.x; if (i >= arrayLength(&inst)) { return; }
+  let ty = u32(round(pv(W3_TYPE))); let dens = pv(W3_DENSITY); let re = pv(W3_REACT);
+  var o: Inst; o.p = vec4f(0.0); o.s = vec4f(0.0); o.c = vec4f(1.0, 1.0, 1.0, 0.0);
+  let fi = f32(i); let cz = cam.pos.z;
+  if (ty == 0u) {
+    // SKYLINE: 96 × 128 Blöcke um die Kamera, Höhe = Spektrum (Spalte = Band, Tiefe = Alter), Kick schickt eine Lichtwelle die Strasse entlang
+    let nx = 96u; let gx = f32(i % nx); let gz = f32(i / nx); if (gz >= 128.0) { inst[i] = o; return; }
+    let cell = 2.2; let lane = abs(gx - 47.5);
+    let zc = floor(cz / cell) * cell - gz * cell;                 // Reihen vor der Kamera (Kamera schaut nach −z)
+    let zi = floor(zc / cell); let h0 = fract(sin(gx * 12.9898 + zi * 78.233) * 43758.5453);
+    if (lane < 1.5 || h0 < 0.25 + 0.35 * (1.0 - dens)) { inst[i] = o; return; }   // Strasse in der Mitte, Lücken je nach Dichte
+    let band = clamp(lane / 48.0, 0.0, 1.0); let age = clamp(gz / 128.0, 0.0, 1.0);
+    let sp = spec(band, age * 0.6);
+    let h = 0.4 + h0 * 2.5 * (0.5 + dens) + sp * 7.0 * re;
+    let wv = exp(-abs(gz - sys.tk * 60.0) * 0.25) * sys.ek;      // Lichtwelle ab Kick
+    o.p = vec4f((gx - 47.5) * cell, h, zc, h0);
+    o.s = vec4f(cell * (0.32 + 0.1 * h0), h, cell * (0.32 + 0.1 * fract(h0 * 7.0)), wv * 3.0 * re + sys.es * 0.6 * step(0.7, h0));
+    o.c = vec4f(1.0, 1.0, 1.0, 1.0);
+  } else if (ty == 1u) {
+    // LED-WAND: 64 × 36 Würfel zeigen das 2D-Bild (Feedback des letzten Frames), helle Pixel springen auf den Kick nach vorn
+    let gx = f32(i % 64u); let gy = f32(i / 64u); if (gy >= 36.0) { inst[i] = o; return; }
+    let uv = vec2f((gx + 0.5) / 64.0, (gy + 0.5) / 36.0);
+    let c = textureSampleLevel(prevT, sampR, uv, 0.0).rgb; let l = dot(c, vec3f(0.2126, 0.7152, 0.0722));
+    let px = 0.28; let gap = mix(0.02, 0.1, dens);
+    o.p = vec4f((gx - 31.5) * px, (17.5 - gy) * px + 2.4, -8.0 + l * sys.ek * 1.6 * re + l * 0.4, 0.0);
+    o.s = vec4f(px * 0.5 - gap * px, px * 0.5 - gap * px, px * 0.5 * (0.3 + l * 2.0), l * 3.0);
+    o.c = vec4f(c / max(l, 0.02), 2.0);
+  } else if (ty == 2u) {
+    // MONOLITH-HALLE: zwei Reihen Betonscheiben + Querbalken, Kamera fährt hindurch; Snare blitzt durch die Spalten
+    let row = f32(i / 3u); let k = i % 3u; if (row >= 80.0) { inst[i] = o; return; }
+    let cell = 4.0; let zc = floor(cz / cell) * cell - row * cell; let zi = floor(zc / cell);
+    let h0 = fract(sin(zi * 91.7) * 4375.85);
+    let w = 3.2 + 1.2 * dens;
+    if (k < 2u) {
+      let side = select(-1.0, 1.0, k == 1u);
+      let hh = 5.0 + 3.0 * h0 + spec(0.15, row / 80.0) * 3.0 * re;
+      o.p = vec4f(side * w, hh, zc, h0); o.s = vec4f(0.18 + 0.25 * h0, hh, 1.1 + 0.6 * fract(h0 * 3.0), 0.0); o.c = vec4f(1.0, 1.0, 1.0, 0.0);
+    } else {
+      if (h0 < 0.55) { inst[i] = o; return; }
+      o.p = vec4f(0.0, 9.5 + 2.0 * h0, zc, h0); o.s = vec4f(w, 0.12, 0.25, sys.es * 2.0 * re * step(0.8, h0)); o.c = vec4f(1.0, 1.0, 1.0, 0.0);
+    }
+  } else if (ty == 3u) {
+    // VOXEL-FELD: 96 × 64 Säulen als Landschaft aus dem Spektrum (x = Band, Tiefe = Alter), Kamera gleitet darüber
+    let gx = f32(i % 96u); let gz = f32(i / 96u); if (gz >= 64.0) { inst[i] = o; return; }
+    let cell = 0.5;
+    let band = abs(gx - 47.5) / 48.0; let age = gz / 64.0;
+    let sp = spec(band, age); let h = 0.05 + sp * sp * 4.0 * re + 0.15 * sin(gx * 0.3 + gz * 0.2 + sys.time);
+    o.p = vec4f((gx - 47.5) * cell, h * 0.5, cam.pos.z - 4.0 - gz * cell, 0.0);
+    o.s = vec4f(cell * mix(0.48, 0.3, dens), h * 0.5, cell * mix(0.48, 0.3, dens), sp * sp * 1.5 * (1.0 - age) + sys.ek * re * 0.8 * exp(-age * 6.0));
+    o.c = vec4f(1.0, 1.0, 1.0, 0.0);
+  }
+  inst[i] = o;
+}`;
+// Quader-Pass: 36 Ecken pro Instanz, Licht (Key + Ambient + Rim), Kantenleuchten, Fenster/Bildschirm-Emission, Nebel
+const WGSL_WORLD_RS = `${BIND_SP}
+${WGSL_CAM}
+@group(0) @binding(2) var<uniform> cam: Cam;
+@group(0) @binding(3) var<storage, read> inst: array<Inst>;
+struct VC { @builtin(position) pos: vec4f, @location(0) wp: vec3f, @location(1) n: vec3f, @location(2) lp: vec3f, @location(3) @interpolate(flat) id: u32 };
+@vertex fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VC {
+  var o: VC; let I = inst[ii];
+  let face = vi / 6u; let k = vi % 6u;
+  var uvA = array<vec2f, 6>(vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, 1.0));
+  let uv = uvA[k]; var lp = vec3f(0.0); var n = vec3f(0.0);
+  switch face {
+    case 0u: { n = vec3f(1.0, 0.0, 0.0); lp = vec3f(1.0, uv.y, -uv.x); }
+    case 1u: { n = vec3f(-1.0, 0.0, 0.0); lp = vec3f(-1.0, uv.y, uv.x); }
+    case 2u: { n = vec3f(0.0, 1.0, 0.0); lp = vec3f(uv.x, 1.0, -uv.y); }
+    case 3u: { n = vec3f(0.0, -1.0, 0.0); lp = vec3f(uv.x, -1.0, uv.y); }
+    case 4u: { n = vec3f(0.0, 0.0, 1.0); lp = vec3f(uv.x, uv.y, 1.0); }
+    default: { n = vec3f(0.0, 0.0, -1.0); lp = vec3f(-uv.x, uv.y, -1.0); }
+  }
+  let wp = I.p.xyz + lp * I.s.xyz;
+  o.pos = cam.vp * vec4f(wp, 1.0); o.wp = wp; o.n = n; o.lp = lp; o.id = ii;
+  if (I.s.x <= 0.0) { o.pos = vec4f(0.0, 0.0, -2.0, 1.0); }   // leere Instanz verwerfen
+  return o;
+}
+@fragment fn fs(in: VC) -> @location(0) vec4f {
+  let I = inst[in.id];
+  let la = cam.misc.z; let L = normalize(vec3f(cos(la) * 0.7, 0.75, sin(la) * 0.7 + 0.35));
+  let V = normalize(cam.pos.xyz - in.wp);
+  let dif = max(dot(in.n, L), 0.0); let H = normalize(L + V); let spc = pow(max(dot(in.n, H), 0.0), 48.0);
+  let rim = pow(1.0 - abs(dot(in.n, V)), 3.0);
+  var lit = (0.035 + dif * 0.55 + spc * 0.6 + rim * 0.12) * pv(W3_LIGHT);
+  // Kantenleuchten: Abstand zur nächsten Würfelkante in Pixeln (fwidth) → gestochen scharfe Linien
+  let a = abs(in.lp); var e2 = vec2f(1.0);
+  if (abs(in.n.x) > 0.5) { e2 = a.yz; } else if (abs(in.n.y) > 0.5) { e2 = a.xz; } else { e2 = a.xy; }
+  let ed = 1.0 - max(e2.x, e2.y); let fw = fwidth(ed) * 1.5;
+  let edge = 1.0 - smoothstep(0.0, fw + 1e-4, ed);
+  var em = edge * pv(W3_EDGE) * (0.4 + I.s.w);
+  let kind = u32(round(I.c.w));
+  if (kind == 1u && abs(in.n.y) < 0.5) {   // Fenster: Raster auf den Seitenflächen, zufällig an, Snare/Kick heben
+    let wuv = (in.lp.xy * 0.5 + 0.5) * vec2f(4.0, I.s.y * 2.2); let wid = floor(wuv);
+    let on = step(0.62, fract(sin(dot(wid, vec2f(12.9898, 78.233)) + I.p.w * 91.0) * 43758.5453));
+    let wm = step(0.2, fract(wuv.x)) * step(0.3, fract(wuv.y));
+    em += on * wm * (0.35 + I.s.w) * pv(W3_EMIT);
+  } else if (kind == 2u && in.n.z > 0.5) { em += I.s.w * pv(W3_EMIT); }
+  else { em += I.s.w * 0.6 * pv(W3_EMIT) * step(0.5, in.n.y); }
+  let dist = length(cam.pos.xyz - in.wp);
+  let fog = exp(-dist * pv(W3_FOG));
+  let col = (lit * I.c.rgb * 0.5 + em * I.c.rgb) * fog * pv(W3_AMOUNT);
+  return vec4f(col * sys.tint[7].rgb, 1.0);
+}`;
+// Sprites (Attraktor, später Partikel v2): Billboards zur Kamera, additiv, Tiefentest ohne Schreiben
+const WGSL_SPRITE_CS = `${BIND_SP}
+${WGSL_CAM}
+@group(0) @binding(2) var<uniform> cam: Cam;
+@group(0) @binding(3) var<storage, read_write> pts: array<vec4f>;   // xyz Position, w Geschwindigkeit
+@compute @workgroup_size(256) fn step3(@builtin(global_invocation_id) gid: vec3u) {
+  let i = gid.x; if (i >= arrayLength(&pts)) { return; }
+  _ = cam.pos;   // gleiches Bind-Layout wie der Render-Pass
+  var q = pts[i].xyz; let dt = min(sys.dt, 0.033) * (0.9 + pv(W3_REACT) * 0.3 + sys.ek * 1.5 * pv(W3_REACT));
+  // Aizawa ↔ Lorenz je nach Dichte; Parameter atmen mit Bass-Tonhöhe
+  var v = vec3f(0.0);
+  if (pv(W3_DENSITY) < 0.5) {
+    let a = 0.95; let b = 0.7; let c = 0.6 + 0.05 * sys.n2; let d = 3.5; let e = 0.25; let f = 0.1;
+    v = vec3f((q.z - b) * q.x - d * q.y, d * q.x + (q.z - b) * q.y, c + a * q.z - q.z * q.z * q.z / 3.0 - (q.x * q.x + q.y * q.y) * (1.0 + e * q.z) + f * q.z * q.x * q.x * q.x);
+    for (var k = 0; k < 4; k++) { q += v * dt * 0.25; v = vec3f((q.z - b) * q.x - d * q.y, d * q.x + (q.z - b) * q.y, c + a * q.z - q.z * q.z * q.z / 3.0 - (q.x * q.x + q.y * q.y) * (1.0 + e * q.z) + f * q.z * q.x * q.x * q.x); }
+  } else {
+    let s = 10.0; let r = 28.0 + 6.0 * sys.n3; let b = 8.0 / 3.0;
+    for (var k = 0; k < 4; k++) { let p = q * 12.0; v = vec3f(s * (p.y - p.x), p.x * (r - p.z) - p.y, p.x * p.y - b * p.z) / 12.0; q += v * dt * 0.06; }
+  }
+  let h = fract(sin(f32(i) * 12.9898 + sys.time) * 43758.5453);
+  if (length(q) > 8.0 || h < 0.0004) { q = vec3f(fract(sin(f32(i) * 1.1) * 437.5) - 0.5, fract(sin(f32(i) * 2.3) * 437.5) - 0.5, fract(sin(f32(i) * 3.7) * 437.5)) * 0.5; }
+  pts[i] = vec4f(q, length(v));
+}`;
+const WGSL_SPRITE = `${BIND_SP}
+${WGSL_CAM}
+@group(0) @binding(2) var<uniform> cam: Cam;
+@group(0) @binding(3) var<storage, read> pts: array<vec4f>;
+struct VS2 { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) a: f32 };
+@vertex fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VS2 {
+  var C = array<vec2f, 6>(vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, 1.0));
+  let P = pts[ii]; let c = C[vi];
+  let lor = pv(W3_DENSITY) >= 0.5;   // Lorenz liegt um z ≈ 2 (skaliert /12), Aizawa um 0
+  let wp = vec3f(0.0, 2.2, -6.0) + vec3f(P.x, P.z - select(0.3, 2.0, lor), P.y) * select(1.7, 1.5, lor);
+  let sz = 0.012 * (1.0 + sys.ek * pv(W3_REACT));
+  let wp2 = wp + (cam.right.xyz * c.x + cam.up.xyz * c.y) * sz;
+  var o: VS2; o.pos = cam.vp * vec4f(wp2, 1.0); o.uv = c;
+  o.a = (0.35 + min(P.w * 0.15, 1.5)) * pv(W3_AMOUNT) * exp(-length(cam.pos.xyz - wp) * pv(W3_FOG) * 0.5);
+  return o;
+}
+@fragment fn fs(in: VS2) -> @location(0) vec4f { let d = dot(in.uv, in.uv); let g = exp(-d * 4.0) * step(d, 1.0); return vec4f(sys.tint[7].rgb * g * in.a * 0.12, 1.0); }`;
+
+// Kamera-Rig (JS): Orbit / Flug / Kran, Ruck bei Kick, Dolly über die Phrase, harte Schnitte auf der 1
+class CamRig {
+  constructor() { this.ang = 0; this.travel = 0; this.cutSeed = 0; this.lastBar = null; this.sinceCut = 9; this.shake = [0, 0, 0]; this.out = new Float32Array(36); }
+  cut() { this.cutSeed++; this.sinceCut = 0; }   // P2.13: harter Schnitt (Impact beim Drop)
+  update(params, dt, clock, ek, kickFresh, bassPitch = 0.5) {
+    const P = k => params[PI[k]], mode = Math.round(P('cm.mode')), sp = P('cm.speed');
+    this.ang += dt * sp * 0.18; this.travel += dt * sp * 3.2; this.sinceCut += dt;
+    const cut = Math.round(P('cm.cut'));
+    if (clock && clock.locked && cut > 0 && clock.barIndex !== this.lastBar) {
+      if (this.lastBar !== null && clock.barIndex % cut === 0) { this.cutSeed++; this.sinceCut = 0; }
+      this.lastBar = clock.barIndex;
+    }
+    const r = n => { const x = Math.sin(this.cutSeed * 127.1 + n * 311.7) * 43758.5453; return x - Math.floor(x); };
+    const ph = clock ? clock.phrasePhase || 0 : 0, dolly = 1 - P('cm.dolly') * 0.35 * ph;
+    const dist = P('cm.dist') * dolly * (0.75 + 0.5 * r(1)), hgt = P('cm.height') * (0.6 + 0.8 * r(2));
+    let pos, tgt;
+    if (mode === 0) {          // Orbit um das Zentrum der Welt
+      // LED-Wand hat nur eine Schauseite: dort pendeln statt umrunden
+      const a = Math.round(P('w3.type')) === 1 ? Math.sin(this.ang * 2) * 0.6 + (r(3) - 0.5) * 0.8 : this.ang + r(3) * 6.283;
+      tgt = [0, 2.2, -6]; pos = [tgt[0] + Math.sin(a) * dist, hgt, tgt[2] + Math.cos(a) * dist];
+    } else if (mode === 1) {   // Flug: nach vorn (−z), leicht seitlich versetzt je Schnitt
+      const x = (r(4) - 0.5) * dist * 0.3;
+      pos = [x, hgt, -this.travel]; tgt = [x * 0.4 + Math.sin(this.ang * 0.7) * 1.5, hgt * 0.75 + P('cm.tilt') * 3, -this.travel - 10];
+    } else {                   // Kran: langsamer Seitwärtsschwenk über die Welt, Blick schräg nach unten
+      const x = Math.sin(this.ang) * dist * 0.6;
+      pos = [x, hgt + 3, -this.travel * 0.3 + dist * 0.4]; tgt = [x * 0.5, 0.5 + P('cm.tilt') * 3, -this.travel * 0.3 - 6];
+    }
+    // Ruck bei Kick (gedämpfte Feder)
+    if (kickFresh) this.shake = [Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5].map(v => v * P('cm.shake') * 0.35);
+    this.shake = this.shake.map(v => v * Math.exp(-dt * 9));
+    pos = pos.map((v, i) => v + this.shake[i]);
+    const fwd = norm(sub(tgt, pos)), right = norm(cross(fwd, [0, 1, 0])), up = cross(right, fwd);
+    const f = 1 / Math.tan(P('cm.fov') * Math.PI / 360), asp = this.aspect || 16 / 9, n = 0.05, fa = 400;
+    // View (rechtshändig, Blick −z) × Projektion (WebGPU: z 0..1)
+    const V = [right[0], up[0], -fwd[0], 0, right[1], up[1], -fwd[1], 0, right[2], up[2], -fwd[2], 0, -dot(right, pos), -dot(up, pos), dot(fwd, pos), 1];
+    const Pm = [f / asp, 0, 0, 0, 0, f, 0, 0, 0, 0, fa / (n - fa), -1, 0, 0, n * fa / (n - fa), 0];
+    const o = this.out; mul4(Pm, V, o);
+    o.set([...pos, 1], 16); o.set([...right, 0], 20); o.set([...up, 0], 24); o.set([...fwd, 0], 28);
+    o[32] = this.travel; o[33] = ek; o[34] = bassPitch * 6.283; o[35] = this.sinceCut;
+    return o;
+  }
+}
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+function mul4(A, B, out) {   // Spaltenweise (wie WGSL mat4x4f): out = A · B
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += A[k * 4 + r] * B[c * 4 + k]; out[c * 4 + r] = s; }
+}
+
+// ============================================================
+// SIMULATIONEN (P2.12): Fluid (Stable Fluids) und Physarum (Schleimpilz-Netz), Anzeige als Ebene «sm» (Tint-Slot 8)
+// ============================================================
+const WGSL_FLUID = `${BIND_SP}
+@group(0) @binding(2) var samp: sampler;
+@group(0) @binding(3) var tA: texture_2d<f32>;
+@group(0) @binding(4) var tB: texture_2d<f32>;
+fn keep() { _ = sys.frame; _ = pv(0u); _ = textureSampleLevel(tA, samp, vec2f(0.5), 0.0); _ = textureSampleLevel(tB, samp, vec2f(0.5), 0.0); }
+fn px() -> vec2f { return 1.0 / vec2f(textureDimensions(tA)); }
+fn asp() -> vec2f { return vec2f(sys.aspect, 1.0); }
+// Kräfte: Kick = radialer Stoss am Bildfokus, Snare = Wirbelpaar an zufälliger Stelle, Bass-LFO = Rührer auf einer Lissajous-Bahn
+fn force(uv: vec2f) -> vec2f {
+  let p = (uv - 0.5) * asp() * 2.0 * vec2f(1.0, -1.0); let f = focal(); let re = pv(SM_REACT);
+  var v = vec2f(0.0);
+  let dk = p - f; v += normalize(dk + 1e-5) * exp(-dot(dk, dk) * 6.0) * sys.sk * 9.0 * re;
+  let sc = vec2f(hash11(sys.cs * 1.31) - 0.5, hash11(sys.cs * 2.77) - 0.5) * asp() * 1.4;
+  let ds = p - sc; v += vec2f(-ds.y, ds.x) * exp(-dot(ds, ds) * 10.0) * sys.ss * 26.0 * re;
+  let st = vec2f(sin(sys.time * 0.53), sin(sys.time * 0.71 + 1.0)) * asp() * 0.65;
+  let dr = p - st; v += vec2f(-dr.y, dr.x + sys.n3) * exp(-dot(dr, dr) * 14.0) * (1.2 + 2.0 * abs(sys.n3)) * re * pv(SM_STIR);
+  if (u32(round(pv(SM_TYPE))) == 2u) {                                   // Rauch: Auftrieb + Querwind aus dem Bass-LFO, Turbulenz aus Rauschen
+    v += vec2f(sys.n3 * 0.5 + (vnoise(p * 3.0 + sys.time * 0.4) - 0.5) * 2.0, 0.9 + 1.6 * sys.ek * re) * 0.5;
+  }
+  return v * vec2f(1.0, -1.0);
+}
+// A = Geschwindigkeit (rg), B = Geschwindigkeit (für Advektion) → neue Geschwindigkeit + Kräfte + Wirbelverstärkung
+@fragment fn fsVel(in: VO) -> @location(0) vec4f {
+  keep(); let e = px(); let uv = in.uv; let dt = min(sys.dt, 0.033);
+  let v0 = textureSampleLevel(tA, samp, uv, 0.0).xy;
+  var v = textureSampleLevel(tA, samp, uv - v0 * dt * e * 60.0, 0.0).xy;
+  // Vortizität (Wirbel erhalten)
+  let cL = textureSampleLevel(tA, samp, uv - vec2f(e.x, 0.0), 0.0).y; let cR = textureSampleLevel(tA, samp, uv + vec2f(e.x, 0.0), 0.0).y;
+  let cD = textureSampleLevel(tA, samp, uv - vec2f(0.0, e.y), 0.0).x; let cU = textureSampleLevel(tA, samp, uv + vec2f(0.0, e.y), 0.0).x;
+  let curl = (cR - cL) - (cU - cD);
+  let gx = abs(textureSampleLevel(tB, samp, uv + vec2f(e.x, 0.0), 0.0).z) - abs(textureSampleLevel(tB, samp, uv - vec2f(e.x, 0.0), 0.0).z);
+  let gy = abs(textureSampleLevel(tB, samp, uv + vec2f(0.0, e.y), 0.0).z) - abs(textureSampleLevel(tB, samp, uv - vec2f(0.0, e.y), 0.0).z);
+  let N = normalize(vec2f(gx, gy) + 1e-5);
+  v += vec2f(N.y, -N.x) * curl * pv(SM_SWIRL) * 0.6 * dt * 60.0;
+  v += force(uv) * dt * 60.0;
+  v *= pow(0.995 - 0.02 * (1.0 - pv(SM_VISC)), dt * 60.0);
+  let edge = step(e.x, uv.x) * step(uv.x, 1.0 - e.x) * step(e.y, uv.y) * step(uv.y, 1.0 - e.y);
+  let vv = v * edge; let sp = length(vv); return finS(vec4f(vv * min(1.0, 40.0 / max(sp, 1e-6)), curl, 1.0));   // Tempo begrenzen
+}
+// Divergenz (aus A = Geschwindigkeit)
+@fragment fn fsDiv(in: VO) -> @location(0) vec4f {
+  keep(); let e = px(); let uv = in.uv;
+  let d = (textureSampleLevel(tA, samp, uv + vec2f(e.x, 0.0), 0.0).x - textureSampleLevel(tA, samp, uv - vec2f(e.x, 0.0), 0.0).x
+        + textureSampleLevel(tA, samp, uv + vec2f(0.0, e.y), 0.0).y - textureSampleLevel(tA, samp, uv - vec2f(0.0, e.y), 0.0).y) * 0.5;
+  return finS(vec4f(d, 0.0, 0.0, 1.0));
+}
+// Jacobi-Schritt: A = Druck, B = Divergenz
+@fragment fn fsJac(in: VO) -> @location(0) vec4f {
+  keep(); let e = px(); let uv = in.uv;
+  let p = (textureSampleLevel(tA, samp, uv + vec2f(e.x, 0.0), 0.0).x + textureSampleLevel(tA, samp, uv - vec2f(e.x, 0.0), 0.0).x
+         + textureSampleLevel(tA, samp, uv + vec2f(0.0, e.y), 0.0).x + textureSampleLevel(tA, samp, uv - vec2f(0.0, e.y), 0.0).x
+         - textureSampleLevel(tB, samp, uv, 0.0).x) * 0.25;
+  return finS(vec4f(p, 0.0, 0.0, 1.0));
+}
+// Druckgradient abziehen: A = Geschwindigkeit, B = Druck
+@fragment fn fsProj(in: VO) -> @location(0) vec4f {
+  keep(); let e = px(); let uv = in.uv;
+  let v = textureSampleLevel(tA, samp, uv, 0.0);
+  let g = vec2f(textureSampleLevel(tB, samp, uv + vec2f(e.x, 0.0), 0.0).x - textureSampleLevel(tB, samp, uv - vec2f(e.x, 0.0), 0.0).x,
+                textureSampleLevel(tB, samp, uv + vec2f(0.0, e.y), 0.0).x - textureSampleLevel(tB, samp, uv - vec2f(0.0, e.y), 0.0).x) * 0.5;
+  return finS(vec4f(v.xy - g, v.z, 1.0));
+}
+// Tinte: A = Tinte, B = Geschwindigkeit → advektieren, verblassen, neue Tinte bei Kick/Snare/Rührer
+@fragment fn fsDye(in: VO) -> @location(0) vec4f {
+  keep(); let e = px(); let uv = in.uv; let dt = min(sys.dt, 0.033);
+  let v = textureSampleLevel(tB, samp, uv, 0.0).xy;
+  var d = textureSampleLevel(tA, samp, uv - v * dt * e * 60.0, 0.0).x * pow(pv(SM_FADE), min(sys.dt, 0.25) * 60.0);
+  let p = (uv - 0.5) * asp() * 2.0 * vec2f(1.0, -1.0); let f = focal();
+  let dk = p - f; d += exp(-dot(dk, dk) * 80.0) * sys.sk * 0.55 * pv(SM_REACT);
+  let sc = vec2f(hash11(sys.cs * 1.31) - 0.5, hash11(sys.cs * 2.77) - 0.5) * asp() * 1.4;
+  let ds = p - sc; d += exp(-dot(ds, ds) * 90.0) * sys.ss * 0.6 * pv(SM_REACT);
+  let st = vec2f(sin(sys.time * 0.53), sin(sys.time * 0.71 + 1.0)) * asp() * 0.65;
+  let dr = p - st; d += exp(-dot(dr, dr) * 60.0) * 0.06 * (0.4 + abs(sys.n3)) * pv(SM_STIR) * min(sys.dt, 0.25) * 60.0;
+  if (u32(round(pv(SM_TYPE))) == 2u) {                                   // Rauch: Quelle unter dem Fokus, Kick pufft nach
+    let sq = p - f - vec2f(sin(sys.time * 0.3) * 0.15, -0.75); let rq = sq * vec2f(1.0, 2.5);
+    d += exp(-dot(rq, rq) * 40.0) * (0.03 + 0.25 * sys.sk * pv(SM_REACT)) * pv(SM_STIR) * (0.6 + 0.8 * vnoise(p * 9.0 + sys.time * 2.0)) * min(sys.dt, 0.25) * 60.0;
+  }
+  return finS(vec4f(clamp(d, 0.0, 4.0), 0.0, 0.0, 1.0));
+}`;
+// Physarum: Agenten (Position, Winkel) lesen die Spur, drehen zur stärksten, laufen, legen Spur ab (atomar)
+const WGSL_PHYS_CS = `${BIND_SP}
+@group(0) @binding(2) var trailT: texture_2d<f32>;
+@group(0) @binding(3) var<storage, read_write> agents: array<vec4f>;
+@group(0) @binding(4) var<storage, read_write> dep: array<atomic<u32>>;
+fn tr(p: vec2f, d: vec2u) -> f32 { let q = vec2i(fract(p) * vec2f(d)); return textureLoad(trailT, clamp(q, vec2i(0), vec2i(d) - 1), 0).x; }
+@compute @workgroup_size(256) fn main(@builtin(global_invocation_id) gid: vec3u) {
+  let i = gid.x; if (i >= arrayLength(&agents)) { return; }
+  let d = textureDimensions(trailT); var a = agents[i]; let px = 1.0 / f32(d.x);
+  let sa = (0.35 + 0.5 * pv(SM_SWIRL)) * (1.0 + 0.5 * sys.n3);          // Sensorwinkel atmet mit dem Bass-LFO
+  let so = px * (9.0 + 14.0 * pv(SM_VISC)); let ra = 0.45;
+  let asp = f32(d.y) / f32(d.x);
+  let fwd = tr(a.xy + vec2f(cos(a.z), sin(a.z) / asp) * so, d);
+  let lft = tr(a.xy + vec2f(cos(a.z + sa), sin(a.z + sa) / asp) * so, d);
+  let rgt = tr(a.xy + vec2f(cos(a.z - sa), sin(a.z - sa) / asp) * so, d);
+  let h = hash11(f32(i) * 0.731 + sys.time * 13.1);
+  if (fwd < lft || fwd < rgt) { if (lft > rgt) { a.z += ra; } else { a.z -= ra; } } else if (fwd < 0.0001) { a.z += (h - 0.5) * 0.6; }
+  if (sys.sk > 0.5 && h < 0.08 * pv(SM_REACT)) { a.z += 3.14159; }                   // Kick: ein Teil dreht um → Netz reisst auf
+  let sp = px * (0.8 + 1.4 * sys.ek * pv(SM_REACT)) * min(sys.dt, 0.033) * 60.0;
+  a = vec4f(fract(a.xy + vec2f(cos(a.z), sin(a.z) / asp) * sp), a.z, a.w);
+  if (!(abs(a.x) + abs(a.y) + abs(a.z) < 1.0e4)) { a = vec4f(hash11(f32(i) * 0.37), hash11(f32(i) * 0.91), h * 6.283, a.w); }
+  agents[i] = a;
+  let q = vec2u(a.xy * vec2f(d)); atomicAdd(&dep[min(q.y, d.y - 1u) * d.x + min(q.x, d.x - 1u)], 1u);
+}`;
+// Spur: verwischen + verblassen + neue Ablagerung (Bindings wie beim Fluid: A = alte Spur; dazu Ablage-Puffer)
+const WGSL_PHYS_RS = `${BIND_SP}
+@group(0) @binding(2) var tA: texture_2d<f32>;
+@group(0) @binding(3) var<storage, read> dep: array<u32>;
+@fragment fn fs(in: VO) -> @location(0) vec4f {
+  let d = textureDimensions(tA); let q = vec2i(in.pos.xy);
+  var s = 0.0;
+  for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) { s += textureLoad(tA, clamp(q + vec2i(x, y), vec2i(0), vec2i(d) - 1), 0).x; } }
+  let dd = f32(dep[u32(q.y) * d.x + u32(q.x)]);
+  let v = s / 9.0 * pow(pv(SM_FADE), min(sys.dt, 0.033) * 60.0) + dd * 0.012 * (0.6 + pv(SM_STIR));
+  return finS(vec4f(clamp(v, 0.0, 6.0), 0.0, 0.0, 1.0));
+}`;
+// Anzeige der Simulation in den Ebenen (Tint-Slot 8, Dry wie alle Ebenen)
+const WGSL_SIMSHOW = `${BIND_SP}
+@group(0) @binding(2) var samp: sampler;
+@group(0) @binding(3) var tA: texture_2d<f32>;
+@fragment fn fs(in: VO) -> IO {
+  let v = textureSampleLevel(tA, samp, in.uv, 0.0).x;
+  let ty = u32(round(pv(SM_TYPE)));
+  var c = 0.0;
+  if (ty == 0u) { c = 1.0 - exp(-v * 0.8); c = pow(c, 1.6); }
+  else if (ty == 2u) { c = 1.0 - exp(-v * 1.4); c = c * (0.55 + 0.45 * fbm(in.uv * 7.0 + vec2f(0.0, -sys.time * 0.3))); }   // Rauch: Dichte mit Binnenstruktur            // Tinte: weich, Dichte → Deckung
+  else { c = 1.0 - exp(-v * 0.5); c = pow(c, 2.0); }              // Physarum: feine Adern
+  return emitC(c * pv(SM_AMOUNT) * 0.8 * sys.tint[8].rgb, 8u);
+}`;
+// P2.13 Laser / Licht-Rig: analytische Strahlen im Dunst. Welche Strahlen an sind, bestimmt die Chase-Maske der CPU (sys.fx3.x, Bit i = Strahl i).
+const WGSL_LASER = `${BIND_SP}
+fn beamI(p: vec2f, o: vec2f, a: f32, w: f32, cone: f32) -> f32 {
+  let d = vec2f(cos(a), sin(a)); let v = p - o; let al = dot(v, d);
+  if (al <= 0.0) { return 0.0; }
+  let pr = abs(v.x * d.y - v.y * d.x); let ww = w * (1.0 + al * cone);
+  let core = exp(-pr * pr / (ww * ww * 0.04)) * 0.7 / (1.0 + cone * 8.0);
+  return (exp(-pr * pr / (ww * ww)) * 0.6 + core * 1.4) * exp(-al * 0.3) / (1.0 + cone * al * 2.0);
+}
+@fragment fn fs(in: VO) -> IO {
+  let p = vec2f((in.uv.x * 2.0 - 1.0) * sys.aspect, 1.0 - in.uv.y * 2.0);
+  let f = focal(); let ty = u32(round(pv(LZ_TYPE))); let n = u32(round(pv(LZ_COUNT)));
+  let mask = u32(sys.fx3.x); let t = sys.time * pv(LZ_SPEED); let sp = pv(LZ_SPREAD);
+  let w = max(mix(0.002, 0.03, pv(LZ_WIDTH)), 2.4 / sys.res.y); let y0 = pv(LZ_Y);
+  var acc = 0.0;
+  for (var i = 0u; i < 24u; i++) {
+    if (i >= n) { break; }
+    if (((mask >> i) & 1u) == 0u) { continue; }
+    let u = (f32(i) + 0.5) / f32(n); let fi = f32(i);
+    if (ty == 0u) {        // Fächer aus einem Punkt unter dem Bildfokus
+      let a = 1.5708 + (u - 0.5) * sp * 2.6 + sin(t * 1.3 + fi * 0.37) * 0.25 * sp;
+      acc += beamI(p, vec2f(f.x, y0), a, w, 0.0);
+    } else if (ty == 1u) { // Kreuz-Scanner: zwei Quellen in den Ecken, Strahlen schneiden sich
+      let sd = select(-1.0, 1.0, (i & 1u) == 1u);
+      let a = 1.5708 - sd * (0.35 + u * sp * 1.1 + sin(t * 1.7 + fi) * 0.3);
+      acc += beamI(p, vec2f(-sd * sys.aspect * 0.98, y0), a, w, 0.0);
+    } else if (ty == 2u) { // Lichtvorhang: flache Ebenen von der Seite, schwenken langsam
+      let oy = (u - 0.5) * 1.8 * sp + sin(t * 0.6 + fi * 0.9) * 0.08;
+      let a = sin(t * 0.8 + fi * 0.5) * 0.12 * sp + (u - 0.5) * 0.25;
+      acc += beamI(p, vec2f(-sys.aspect * 1.05, oy), a, w * 0.7, 0.0);
+    } else {               // Lampen-Rig: Scheinwerfer oben in einer Reihe, weiche Kegel nach unten
+      let ox = (u - 0.5) * 2.0 * sys.aspect * mix(0.4, 0.95, sp);
+      let a = -1.5708 + sin(t * 1.1 + fi * 0.8) * 0.35 * sp;
+      acc += beamI(p, vec2f(ox, 0.98), a, w * 2.0 + 0.01, 0.55) * 2.0;
+      let dh = (p - vec2f(ox, 0.98)) * vec2f(1.0, 2.0); acc += exp(-dot(dh, dh) * 2500.0) * 1.5;   // Lampenkopf
+    }
+  }
+  // Dunst: Strahlen sieht man nur im Nebel → Rauschfeld moduliert die Dichte
+  let fog = fbm(p * vec2f(1.1, 1.5) + vec2f(sys.time * 0.07, -sys.time * 0.11));
+  acc *= mix(1.0, 0.2 + 1.6 * fog, pv(LZ_HAZE));
+  let lvl = sys.fx3.y * (0.6 + 0.4 * sys.ek * pv(LZ_REACT)) * pv(LZ_AMOUNT);
+  return emitC(vec3f(acc * lvl) * sys.tint[9].rgb, 9u);
+}`;
 class Engine {
   async init(canvas, nParticles) {
     if (!navigator.gpu) throw new Error('WebGPU nicht verfügbar (navigator.gpu fehlt)');
     const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
     if (!adapter) throw new Error('Kein WebGPU-Adapter');
-    const dev = this.dev = await adapter.requestDevice();
+    // P2.10: GPU-Zeitmessung pro Pass, wenn der Browser timestamp-query anbietet
+    this.hasTs = adapter.features.has('timestamp-query');
+    const dev = this.dev = await adapter.requestDevice({ requiredFeatures: this.hasTs ? ['timestamp-query'] : [] });
     dev.lost.then(i => console.warn('GPU-Device verloren:', i.message));
     this.canvas = canvas; this.ctx = canvas.getContext('webgpu'); this.format = navigator.gpu.getPreferredCanvasFormat();
     this.ctx.configure({ device: dev, format: this.format, alphaMode: 'opaque' });
@@ -3022,27 +3860,54 @@ class Engine {
       if (err.length) throw new Error(`WGSL ${name}: ` + err.map(e => `${e.lineNum}:${e.linePos} ${e.message}`).join(' | '));
       return m;
     };
-    const [mC, mP, mR, mS, mW, mB, mO, mF, mG, mRd, mWv] = await Promise.all([['compute', WGSL_COMPUTE], ['points', WGSL_POINTS], ['ribbon', WGSL_RIBBON], ['sdf', WGSL_SDF], ['warp', WGSL_WARP], ['bloom', WGSL_BLOOM], ['comp', WGSL_COMP], ['field', WGSL_FIELD], ['gen', WGSL_GEN], ['rd', WGSL_RD], ['wave', WGSL_WAVE]].map(([n, c]) => mk(n, c)));
+    const [mC, mP, mR, mS, mW, mB, mO, mF, mG, mRd, mWv, mWc, mWr, mSc, mSr, mFl, mPc, mPr, mSs, mLz] = await Promise.all([['compute', WGSL_COMPUTE], ['points', WGSL_POINTS], ['ribbon', WGSL_RIBBON], ['sdf', WGSL_SDF], ['warp', WGSL_WARP], ['bloom', WGSL_BLOOM], ['composite', WGSL_COMP], ['field', WGSL_FIELD], ['gen', WGSL_GEN], ['rd', WGSL_RD], ['wave', WGSL_WAVE],
+      ['world-cs', WGSL_WORLD_CS], ['world', WGSL_WORLD_RS], ['sprite-cs', WGSL_SPRITE_CS], ['sprite', WGSL_SPRITE],
+      ['fluid', WGSL_FLUID], ['phys-cs', WGSL_PHYS_CS], ['phys', WGSL_PHYS_RS], ['simshow', WGSL_SIMSHOW], ['laser', WGSL_LASER]].map(([n, c]) => mk(n, c)));
     const add = { color: { srcFactor: 'one', dstFactor: 'one', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one', operation: 'add' } };
     const F16 = 'rgba16float';
     const rp = (m, fs, fmt, vs = 'vsFull', topo = 'triangle-list', blend) => dev.createRenderPipeline({ layout: 'auto', vertex: { module: m, entryPoint: vs },
       fragment: { module: m, entryPoint: fs, targets: [{ format: fmt, blend }] }, primitive: { topology: topo } });
+    // Inject-Ebenen schreiben in zwei Ziele: Feedback (0) und trocken (1)
+    const rp2 = (m, vs, topo) => dev.createRenderPipeline({ layout: 'auto', vertex: { module: m, entryPoint: vs },
+      fragment: { module: m, entryPoint: 'fs', targets: [{ format: F16, blend: add }, { format: F16, blend: add }] }, primitive: { topology: topo } });
     this.pCompute = dev.createComputePipeline({ layout: 'auto', compute: { module: mC, entryPoint: 'main' } });
-    this.pPoints = rp(mP, 'fs', F16, 'vs', 'point-list', add);
-    this.pRibbon = rp(mR, 'fs', F16, 'vs', 'triangle-strip', add);
-    this.pField = rp(mF, 'fs', F16, 'vsFull', 'triangle-list', add);
-    this.pGen = rp(mG, 'fs', F16, 'vsFull', 'triangle-list', add);
-    this.pWave = rp(mWv, 'fs', F16, 'vs', 'triangle-list', add);
+    this.pPoints = rp2(mP, 'vs', 'point-list');
+    this.pQuads = dev.createRenderPipeline({ layout: 'auto', vertex: { module: mP, entryPoint: 'vsQuad' },
+      fragment: { module: mP, entryPoint: 'fsQuad', targets: [{ format: F16, blend: add }, { format: F16, blend: add }] }, primitive: { topology: 'triangle-list' } });
+    this.pRibbon = rp2(mR, 'vs', 'triangle-strip');
+    this.pField = rp2(mF, 'vsFull', 'triangle-list');
+    this.pGen = rp2(mG, 'vsFull', 'triangle-list');
+    this.pLaser = rp2(mLz, 'vsFull', 'triangle-list');
+    this.pWave = rp2(mWv, 'vs', 'triangle-list');
     this.waveBuf = dev.createBuffer({ size: 2048 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     this.pRd = rp(mRd, 'fs', F16);
-    this.pSdf = rp(mS, 'fs', F16); this.pWarp = rp(mW, 'fs', F16); this.pBloom = rp(mB, 'fs', F16); this.pComp = rp(mO, 'fs', this.format);
+    this.pSdf = rp(mS, 'fs', F16); this.pWarp = rp(mW, 'fs', F16); this.pComp = rp(mO, 'fs', this.format);
+    // 3D-Welt (P2.11): MSAA 4×, Tiefenpuffer; Quader opak, Sprites additiv ohne Tiefe-Schreiben
+    const ms = { count: 4 };
+    this.pWorldCS = dev.createComputePipeline({ layout: 'auto', compute: { module: mWc, entryPoint: 'main' } });
+    this.pCube = dev.createRenderPipeline({ layout: 'auto', vertex: { module: mWr, entryPoint: 'vs' }, fragment: { module: mWr, entryPoint: 'fs', targets: [{ format: F16 }] },
+      primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' }, multisample: ms });
+    this.pSpriteCS = dev.createComputePipeline({ layout: 'auto', compute: { module: mSc, entryPoint: 'step3' } });
+    this.pSprite = dev.createRenderPipeline({ layout: 'auto', vertex: { module: mSr, entryPoint: 'vs' }, fragment: { module: mSr, entryPoint: 'fs', targets: [{ format: F16, blend: add }] },
+      primitive: { topology: 'triangle-list' }, depthStencil: { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'less' }, multisample: ms });
+    // Simulationen (P2.12): Fluid mit festem Bind-Layout (alle Pässe teilen sich die Bind-Groups), Physarum per Compute
+    const FS = GPUShaderStage.FRAGMENT | GPUShaderStage.VERTEX;
+    this.bglFl = dev.createBindGroupLayout({ entries: [{ binding: 0, visibility: FS, buffer: {} }, { binding: 1, visibility: FS, buffer: {} }, { binding: 2, visibility: FS, sampler: {} },
+      { binding: 3, visibility: FS, texture: {} }, { binding: 4, visibility: FS, texture: {} }] });
+    const plFl = dev.createPipelineLayout({ bindGroupLayouts: [this.bglFl] });
+    this.pFl = Object.fromEntries(['fsVel', 'fsDiv', 'fsJac', 'fsProj', 'fsDye'].map(e => [e, dev.createRenderPipeline({ layout: plFl, vertex: { module: mFl, entryPoint: 'vsFull' },
+      fragment: { module: mFl, entryPoint: e, targets: [{ format: F16 }] }, primitive: { topology: 'triangle-list' } })]));
+    this.pPhysCS = dev.createComputePipeline({ layout: 'auto', compute: { module: mPc, entryPoint: 'main' } });
+    this.pPhys = rp(mPr, 'fs', F16);
+    this.pSimShow = rp2(mSs, 'vsFull', 'triangle-list');
+    this.pDown0 = rp(mB, 'fsDown0', F16); this.pSnap = rp(mB, 'fsSnap', F16); this.pDown = rp(mB, 'fsDown', F16); this.pUp = rp(mB, 'fsUp', F16, 'vsFull', 'triangle-list', add);
     // Probe: dasselbe Composite in 64×36 rgba8 → Readback für Qualitätscheck (Randomizer, Editor)
     this.pProbe = rp(mO, 'fs', 'rgba8unorm');
     this.probeTex = dev.createTexture({ size: [64, 36], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
     this.probeBuf = dev.createBuffer({ size: 256 * 36, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
     this.probeReq = null; this.probeBusy = false; this.probePrev = null;
     const U = GPUBufferUsage;
-    this.sysBuf = dev.createBuffer({ size: 112, usage: U.UNIFORM | U.COPY_DST });
+    this.sysBuf = dev.createBuffer({ size: 320, usage: U.UNIFORM | U.COPY_DST });
     // Audio-Verlauf: 256 Spalten (30/s ≈ 8.5 s) × 8 Zeilen, rgba8, in U wiederholend gelesen (Ringpuffer)
     this.histTex = dev.createTexture({ size: [256, 8], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     this.sampR = dev.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'repeat', addressModeV: 'clamp-to-edge' });
@@ -3055,18 +3920,60 @@ class Engine {
     for (let i = 0; i < nParticles; i++) { init[i * 8] = (Math.random() - 0.5) * 2; init[i * 8 + 1] = (Math.random() - 0.5) * 2; init[i * 8 + 4] = Math.random(); init[i * 8 + 5] = (i + Math.random()) / nParticles; }
     dev.queue.writeBuffer(this.partBuf, 0, init);
     this.samp = dev.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
-    // Paletten-Textur: 256 × 8
-    this.palTex = dev.createTexture({ size: [256, 8], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+    // Paletten-Textur: 256 × 16 (P2.10: 16 Paletten), dazu die Farbstopps auf der CPU für die Ebenen-Farben (Tint)
+    this.palStops = [];
+    this.palTex = dev.createTexture({ size: [256, 16], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     PALETTES.forEach(([, st], row) => this.setPalette(row, st));
     const bg = (p, entries) => dev.createBindGroup({ layout: p.getBindGroupLayout(0), entries: entries.map((resource, binding) => ({ binding, resource })) });
     this.bg = bg; this.sp = [{ buffer: this.sysBuf }, { buffer: this.prmBuf }];
-    this.bgCompute = bg(this.pCompute, [...this.sp, { buffer: this.partBuf }]);
     this.bgPoints = bg(this.pPoints, [...this.sp, { buffer: this.partBuf }]);
+    this.bgQuads = bg(this.pQuads, [...this.sp, { buffer: this.partBuf }]);
     this.bgRibbon = bg(this.pRibbon, [...this.sp, { buffer: this.histBuf }]);
+    this.bgLaser = bg(this.pLaser, [...this.sp]);
     this.bgWave = bg(this.pWave, [...this.sp, { buffer: this.waveBuf }]);
-    this.bgSdf = bg(this.pSdf, this.sp);
+
     this.bgField = bg(this.pField, [...this.sp, { buffer: this.stampBuf }, { buffer: this.histBuf }]);
-    this.sys = new Float32Array(28); this.cur = 0; this.frameN = 0; this.camZ = 0; this.rdCur = 0;
+    this.camBuf = dev.createBuffer({ size: 144, usage: U.UNIFORM | U.COPY_DST });
+    this.NI = 16384; this.instBuf = dev.createBuffer({ size: this.NI * 48, usage: U.STORAGE });
+    this.NS = CONFIG.engine.sprites || 131072; this.ptsBuf = dev.createBuffer({ size: this.NS * 16, usage: U.STORAGE | U.COPY_DST });
+    { // Attraktor vorwärmen (Aizawa, 160 Schritte), damit die Form sofort steht
+      const a = new Float32Array(this.NS * 4);
+      for (let i = 0; i < this.NS; i++) {
+        let x = (Math.random() - 0.5) * 0.6, y = (Math.random() - 0.5) * 0.6, z = (Math.random() - 0.5) * 0.6; const n = 40 + (i % 120);
+        for (let k = 0; k < n; k++) { const dx = (z - 0.7) * x - 3.5 * y, dy = 3.5 * x + (z - 0.7) * y, dz = 0.6 + 0.95 * z - z * z * z / 3 - (x * x + y * y) * (1 + 0.25 * z) + 0.1 * z * x * x * x; x += dx * 0.02; y += dy * 0.02; z += dz * 0.02; }
+        a[i * 4] = x; a[i * 4 + 1] = y; a[i * 4 + 2] = z;
+      }
+      dev.queue.writeBuffer(this.ptsBuf, 0, a); }
+    this.bgCube = bg(this.pCube, [...this.sp, { buffer: this.camBuf }, { buffer: this.instBuf }]);
+    this.bgSpriteCS = bg(this.pSpriteCS, [...this.sp, { buffer: this.camBuf }, { buffer: this.ptsBuf }]);
+    this.bgSprite = bg(this.pSprite, [...this.sp, { buffer: this.camBuf }, { buffer: this.ptsBuf }]);
+    { // Simulations-Ressourcen (feste Auflösung, unabhängig vom Bildschirm)
+      const T = GPUTextureUsage, mk2 = (w, h) => dev.createTexture({ size: [w, h], format: 'rgba16float', usage: T.RENDER_ATTACHMENT | T.TEXTURE_BINDING });
+      const [fw, fh] = CONFIG.engine.fluidRes || [320, 180], [pw, ph] = CONFIG.engine.physRes || [512, 288];
+      this.flVel = [mk2(fw, fh), mk2(fw, fh)]; this.flP = [mk2(fw, fh), mk2(fw, fh)]; this.flDiv = mk2(fw, fh); this.flDye = [mk2(fw, fh), mk2(fw, fh)]; this.dyeCur = 0;
+      const B = (a, b) => dev.createBindGroup({ layout: this.bglFl, entries: [{ binding: 0, resource: { buffer: this.sysBuf } }, { binding: 1, resource: { buffer: this.prmBuf } },
+        { binding: 2, resource: this.samp }, { binding: 3, resource: a.createView() }, { binding: 4, resource: b.createView() }] });
+      this.bgFl = { vel: B(this.flVel[0], this.flVel[0]), div: B(this.flVel[1], this.flVel[1]), jac: [B(this.flP[0], this.flDiv), B(this.flP[1], this.flDiv)],
+        proj: [B(this.flVel[1], this.flP[0]), B(this.flVel[1], this.flP[1])], dye: [B(this.flDye[0], this.flVel[0]), B(this.flDye[1], this.flVel[0])] };
+      this.trail = [mk2(pw, ph), mk2(pw, ph)]; this.trCur = 0; this.NA = CONFIG.engine.agents || 262144;
+      this.agentBuf = dev.createBuffer({ size: this.NA * 16, usage: U.STORAGE | U.COPY_DST }); this.depBuf = dev.createBuffer({ size: pw * ph * 4, usage: U.STORAGE | U.COPY_DST });
+      const ag = new Float32Array(this.NA * 4); for (let i = 0; i < this.NA; i++) { const r = Math.sqrt(Math.random()) * 0.35, a = Math.random() * 6.283; ag[i * 4] = 0.5 + Math.cos(a) * r * 0.56; ag[i * 4 + 1] = 0.5 + Math.sin(a) * r; ag[i * 4 + 2] = a + 3.14; }
+      dev.queue.writeBuffer(this.agentBuf, 0, ag);
+      this.bgCompute = bg(this.pCompute, [...this.sp, { buffer: this.partBuf }, this.samp, this.flVel[0].createView()]);
+      this.bgPhysCS = this.trail.map(t => bg(this.pPhysCS, [...this.sp, t.createView(), { buffer: this.agentBuf }, { buffer: this.depBuf }]));
+      this.bgPhys = this.trail.map(t => bg(this.pPhys, [...this.sp, t.createView(), { buffer: this.depBuf }]));
+      this.bgShowDye = this.flDye.map(t => bg(this.pSimShow, [...this.sp, this.samp, t.createView()]));
+      this.bgShowTr = this.trail.map(t => bg(this.pSimShow, [...this.sp, this.samp, t.createView()]));
+    }
+    this.sys = new Float32Array(80); this.cur = 0; this.frameN = 0; this.camZ = 0; this.rdCur = 0;
+    // GPU-Zeitmessung: Query-Set für bis zu 48 Pässe, Auslesen über einen Ring aus 3 Puffern (kein Warten auf die GPU)
+    this.gpuMs = {}; this.gpuTotal = 0; this.tsN = 0;
+    if (this.hasTs) {
+      this.qs = dev.createQuerySet({ type: 'timestamp', count: 96 });
+      this.qResolve = dev.createBuffer({ size: 96 * 8, usage: U.QUERY_RESOLVE | U.COPY_SRC });
+      this.qRead = [0, 1, 2].map(() => ({ buf: dev.createBuffer({ size: 96 * 8, usage: U.COPY_DST | U.MAP_READ }), busy: false }));
+      this.qIdx = 0;
+    }
   }
   // Palette (5 Farbstopps, #rrggbb) in Zeile row der Gradient-Map-Textur schreiben – live, ohne Neustart
   setPalette(row, stops) {
@@ -3075,7 +3982,18 @@ class Engine {
       const f = x / 255 * (stops.length - 1), i = Math.min(stops.length - 2, Math.floor(f)), k = f - i, a = hex(stops[i]), b = hex(stops[i + 1]);
       for (let c = 0; c < 3; c++) pd[x * 4 + c] = a[c] + (b[c] - a[c]) * k; pd[x * 4 + 3] = 255;
     }
+    this.palStops[row] = stops.map(hex);
     this.dev.queue.writeTexture({ texture: this.palTex, origin: [0, row] }, pd, { bytesPerRow: 1024 }, [256, 1]);
+  }
+  // Farbe einer Ebene: Position pos in der Palette row → linear RGB, auf Luminanz 1 normiert
+  // (so bleibt der Mono-Weg exakt wie bisher; im Farbweg bestimmt nur der Farbton, die Helligkeit kommt aus der Ebene)
+  tint(row, pos, out, o) {
+    const st = this.palStops[row] || this.palStops[0], f = Math.max(0, Math.min(1, pos)) * (st.length - 1);
+    const i = Math.min(st.length - 2, Math.floor(f)), k = f - i;
+    const lin = c => Math.pow((st[i][c] + (st[i + 1][c] - st[i][c]) * k) / 255, 2.2);
+    let r = lin(0), g = lin(1), b = lin(2); const L = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    if (L < 1e-4) { r = g = b = 1; } else { r /= L; g /= L; b /= L; }
+    out[o] = r; out[o + 1] = g; out[o + 2] = b;
   }
   // Bildmessung des nächsten Frames: { mean, coverage, clip, motion } (Luma 0..1 des fertigen Composites, 64×36)
   probe(timeoutMs = 1500) {
@@ -3084,21 +4002,35 @@ class Engine {
       this.probeReq = fin; setTimeout(() => { if (this.probeReq === fin) this.probeReq = null; fin(null); }, timeoutMs);   // kein Frame (Tab im Hintergrund) → null statt Hänger
     });
   }
+  resetTiming() { this.gpuMs = {}; this.gpuTotal = 0; this.tsN = 0; }
+  timing() { return this.hasTs && this.tsN ? { total: this.gpuTotal, passes: { ...this.gpuMs }, n: this.tsN } : null; }
   resize(w, h) {
-    w = Math.max(16, w | 0); h = Math.max(16, h | 0);
+    w = Math.max(16, w | 0) & ~3; h = Math.max(16, h | 0) & ~3;   // 2.15c: durch 4 teilbar → ½-Auflösungs-Texturen sauber, kein Pixel genau auf der Achse
     if (this.w === w && this.h === h) return;
-    this.w = w; this.h = h; this.canvas.width = w; this.canvas.height = h;
+    this.w = w; this.h = h; this.canvas.width = w; this.canvas.height = h; this.resizeN = (this.resizeN || 0) + 1;   // neue Texturen → laufender Übergang hat kein Standbild mehr
     const T = GPUTextureUsage, mkT = (tw, th) => this.dev.createTexture({ size: [Math.max(1, tw | 0), Math.max(1, th | 0)], format: 'rgba16float', usage: T.RENDER_ATTACHMENT | T.TEXTURE_BINDING | T.COPY_SRC });
-    [...(this.fb || []), ...(this.rd || []), this.inj, this.sdf, this.bloom].forEach(t => t && t.destroy());
-    this.fb = [mkT(w, h), mkT(w, h)]; this.inj = mkT(w, h); this.sdf = mkT(w / 2, h / 2); this.bloom = mkT(w / 4, h / 4);
+    [...(this.fb || []), ...(this.rd || []), ...(this.bl || []), this.inj, this.dry, this.sdf, this.scene, this.sceneMS, this.depthMS].forEach(t => t && t.destroy());
+    this.fb = [mkT(w, h), mkT(w, h)]; this.inj = mkT(w, h); this.dry = mkT(w, h); this.sdf = mkT(w / 2, h / 2);
+    this.scene = mkT(w, h); this.scenePrevOn = true;
+    if (this.old) this.old.destroy();
+    this.old = this.dev.createTexture({ size: [w, h], format: 'rgba16float', usage: T.TEXTURE_BINDING | T.RENDER_ATTACHMENT });   // Übergangs-Standbild (ganze Szene, linear)
+    this.sceneMS = this.dev.createTexture({ size: [w, h], format: 'rgba16float', sampleCount: 4, usage: T.RENDER_ATTACHMENT });
+    this.depthMS = this.dev.createTexture({ size: [w, h], format: 'depth24plus', sampleCount: 4, usage: T.RENDER_ATTACHMENT });
     this.rd = [mkT(w / 2, h / 2), mkT(w / 2, h / 2)];
+    // Bloom-Mip-Kette: ½, ¼, … (CONFIG.engine.bloomLevels Stufen, mind. 2 px)
+    this.bl = []; for (let k = 1; k <= (CONFIG.engine.bloomLevels || 6); k++) { const bw = w >> k, bh = h >> k; if (bw < 2 || bh < 2) break; this.bl.push(mkT(bw, bh)); }
     const v = t => t.createView();
     this.bgRd = this.rd.map(t => this.bg(this.pRd, [...this.sp, this.samp, v(t)]));
     this.bgGen = this.rd.map(t => this.bg(this.pGen, [...this.sp, this.sampR, v(this.histTex), v(t)]));
-    this.bgWarp = this.fb.map(t => this.bg(this.pWarp, [...this.sp, this.samp, v(t), v(this.inj), v(this.sdf)]));
-    this.bgBloom = this.fb.map(t => this.bg(this.pBloom, [...this.sp, this.samp, v(t)]));
-    this.bgComp = this.fb.map(t => this.bg(this.pComp, [...this.sp, this.samp, v(t), v(this.bloom), v(this.palTex)]));
-    this.bgProbe = this.fb.map(t => this.bg(this.pProbe, [...this.sp, this.samp, v(t), v(this.bloom), v(this.palTex)]));   // eigenes Layout (layout: 'auto')
+    this.bgWarp = this.fb.map(t => this.bg(this.pWarp, [...this.sp, this.samp, v(t), v(this.inj), v(this.sdf), v(this.scene)]));
+    this.bgSnap = this.fb.map(t => this.bg(this.pSnap, [...this.sp, this.samp, v(t), v(this.dry), v(this.sdf), v(this.scene)]));
+    this.bgDown0 = this.fb.map(t => this.bg(this.pDown0, [...this.sp, this.samp, v(t), v(this.dry), v(this.sdf), v(this.scene)]));
+    this.bgSdf = this.fb.map(t => this.bg(this.pSdf, [...this.sp, this.samp, v(t)]));
+    this.bgWorldCS = this.fb.map(t => this.bg(this.pWorldCS, [...this.sp, { buffer: this.camBuf }, { buffer: this.instBuf }, this.sampR, v(this.histTex), v(t)]));
+    this.bgDown = this.bl.map((t, k) => k ? this.bg(this.pDown, [...this.sp, this.samp, v(this.bl[k - 1])]) : null);
+    this.bgUp = this.bl.map((t, k) => k < this.bl.length - 1 ? this.bg(this.pUp, [...this.sp, this.samp, v(this.bl[k + 1])]) : null);
+    this.bgComp = this.fb.map(t => this.bg(this.pComp, [...this.sp, this.samp, v(t), v(this.bl[0]), v(this.palTex), v(this.dry), v(this.sdf), v(this.scene), v(this.old)]));
+    this.bgProbe = this.fb.map(t => this.bg(this.pProbe, [...this.sp, this.samp, v(t), v(this.bl[0]), v(this.palTex), v(this.dry), v(this.sdf), v(this.scene), v(this.old)]));   // eigenes Layout (layout: 'auto')
   }
   frame(params, t, dt, hist, stamps, ex) {
     const dev = this.dev, s = this.sys, q = dev.queue;
@@ -3108,40 +4040,101 @@ class Engine {
     s[12] = ex.ek || 0; s[13] = ex.es || 0; s[14] = ex.eh || 0; s[15] = ex.ck || 0; s[16] = ex.cs || 0; s[17] = ex.ch || 0;
     s[18] = ex.head || 0; s[19] = ex.tk ?? 9; s[20] = ex.ts ?? 9; s[21] = ex.rph || 0; s[22] = ex.bdur || 1.38; s[23] = ex.lfo ?? 0.5;
     s[24] = (ex.ck || 0) !== this.lastCk ? 1 : 0; s[25] = (ex.cs || 0) !== this.lastCs ? 1 : 0; this.lastCk = ex.ck || 0; this.lastCs = ex.cs || 0;
+    s[27] = CONFIG.engine.dither ? 1 : 0;
+    // Ebenen-Farben + Trocken-Anteile (P2.10)
+    const row = Math.max(0, Math.min(15, Math.round(params[PI['co.palette']])));
+    ['g1', 'g2', 'pt', 'sd', 'rb', 'wv', 'fd'].forEach((k, i) => { const o = 28 + i * 4; this.tint(row, params[PI[k + '.tint']], s, o); s[o + 3] = params[PI[k + '.dry']]; });
+    this.tint(row, params[PI['w3.tint']], s, 56); s[59] = params[PI['w3.dry']];
+    this.tint(row, params[PI['sm.tint']], s, 60); s[63] = params[PI['sm.dry']];
+    this.tint(row, params[PI['lz.tint']], s, 64); s[67] = params[PI['lz.dry']];
+    if (ex.fx) s.set(ex.fx, 68); else s.set([0, 0, 0, 1, 0, 0, 0, 0, 16777215, 1, 0, 0], 68);
+    if (ex.cam) q.writeBuffer(this.camBuf, 0, ex.cam);
+    // Zeitmessung: jeder Pass bekommt ein Paar Zeitstempel, sofern Platz im Query-Set ist
+    const ts = this.hasTs && this.qRead && this.qRead[this.qIdx] && !this.qRead[this.qIdx].busy, labels = [];
+    const tw = label => { if (!ts || labels.length >= 48) return undefined; labels.push(label); const k = labels.length - 1; return { querySet: this.qs, beginningOfPassWriteIndex: 2 * k, endOfPassWriteIndex: 2 * k + 1 }; };
     q.writeBuffer(this.sysBuf, 0, s); q.writeBuffer(this.prmBuf, 0, params); q.writeBuffer(this.histBuf, 0, hist); q.writeBuffer(this.stampBuf, 0, stamps);
     if (ex.histTex) q.writeTexture({ texture: this.histTex }, ex.histTex, { bytesPerRow: 1024 }, [256, 8]);
     if (ex.wave) q.writeBuffer(this.waveBuf, 0, ex.wave);
     const enc = dev.createCommandEncoder();
-    const pass = (view, load = 'clear') => enc.beginRenderPass({ colorAttachments: [{ view, loadOp: load, clearValue: [0, 0, 0, 1], storeOp: 'store' }] });
+    const pass = (view, load = 'clear', label = 'pass') => enc.beginRenderPass({ colorAttachments: [{ view, loadOp: load, clearValue: [0, 0, 0, 1], storeOp: 'store' }], timestampWrites: tw(label) });
+    // Standbild für den Übergang: letzte fertige Szene, bevor dieser Frame Ebenen/SDF/3D überschreibt
+    if (ex.snap) { const r = pass(this.old.createView(), 'clear', 'snap'); r.setPipeline(this.pSnap); r.setBindGroup(0, this.bgSnap[this.cur]); r.draw(3); r.end(); }
     const ptOn = params[PI['pt.amount']] > 0.001, rbOn = params[PI['rb.amount']] > 0.001;
     const g1 = params[PI['g1.amount']] > 0.001, g2 = params[PI['g2.amount']] > 0.001;
-    if (ptOn) { const c = enc.beginComputePass(); c.setPipeline(this.pCompute); c.setBindGroup(0, this.bgCompute); c.dispatchWorkgroups(Math.ceil(this.N / 256)); c.end(); }
+    if (ptOn) { const c = enc.beginComputePass({ timestampWrites: tw('partikel') }); c.setPipeline(this.pCompute); c.setBindGroup(0, this.bgCompute); c.dispatchWorkgroups(Math.ceil(this.N / 256)); c.end(); }
     // Reaction-Diffusion nur, wenn ein Slot «Culture» zeigt: mehrere Schritte pro Frame (Ping-Pong, halbe Auflösung)
     const rdOn = (g1 && Math.round(params[PI['g1.type']]) === 9) || (g2 && Math.round(params[PI['g2.type']]) === 9);
     s[26] = rdOn && !this.rdWas ? 1 : 0; this.rdWas = rdOn; if (s[26]) q.writeBuffer(this.sysBuf, 0, s);   // Kultur beim Einschalten neu impfen
     if (rdOn) for (let k = 0; k < 6; k++) {
-      const a = this.rdCur, b = 1 - a; const rp2 = pass(this.rd[b].createView()); rp2.setPipeline(this.pRd); rp2.setBindGroup(0, this.bgRd[a]); rp2.draw(3); rp2.end(); this.rdCur = b;
+      const a = this.rdCur, b = 1 - a; const r2 = pass(this.rd[b].createView(), 'clear', 'culture'); r2.setPipeline(this.pRd); r2.setBindGroup(0, this.bgRd[a]); r2.draw(3); r2.end(); this.rdCur = b;
     }
-    let p = pass(this.inj.createView());
+    // Simulation (P2.12)
+    const smOn = params[PI['sm.amount']] > 0.001, smTy = Math.round(params[PI['sm.type']]);
+    if (smOn && smTy !== 1) {
+      const fp = (tex, pipe, bgx, lbl = 'fluid') => { const r = pass(tex.createView(), 'clear', lbl); r.setPipeline(this.pFl[pipe]); r.setBindGroup(0, bgx); r.draw(3); r.end(); };
+      fp(this.flVel[1], 'fsVel', this.bgFl.vel); fp(this.flDiv, 'fsDiv', this.bgFl.div);
+      let pk = 0; for (let k = 0; k < (CONFIG.engine.fluidIter || 20); k++) { fp(this.flP[1 - pk], 'fsJac', this.bgFl.jac[pk]); pk = 1 - pk; }
+      fp(this.flVel[0], 'fsProj', this.bgFl.proj[pk]);
+      fp(this.flDye[1 - this.dyeCur], 'fsDye', this.bgFl.dye[this.dyeCur]); this.dyeCur = 1 - this.dyeCur;
+    } else if (smOn && smTy === 1) {
+      const c = enc.beginComputePass({ timestampWrites: tw('physarum') }); c.setPipeline(this.pPhysCS); c.setBindGroup(0, this.bgPhysCS[this.trCur]); c.dispatchWorkgroups(Math.ceil(this.NA / 256)); c.end();
+      const r = pass(this.trail[1 - this.trCur].createView(), 'clear', 'physarum'); r.setPipeline(this.pPhys); r.setBindGroup(0, this.bgPhys[this.trCur]); r.draw(3); r.end();
+      enc.clearBuffer(this.depBuf); this.trCur = 1 - this.trCur;
+    }
+    let p = enc.beginRenderPass({ colorAttachments: [this.inj, this.dry].map(tx => ({ view: tx.createView(), loadOp: 'clear', clearValue: [0, 0, 0, 1], storeOp: 'store' })), timestampWrites: tw('ebenen') });
     if (g1 || g2) { p.setPipeline(this.pGen); p.setBindGroup(0, this.bgGen[this.rdCur]); p.draw(3); }
-    if (ptOn) { p.setPipeline(this.pPoints); p.setBindGroup(0, this.bgPoints); p.draw(this.N); }
+    if (smOn) { p.setPipeline(this.pSimShow); p.setBindGroup(0, smTy !== 1 ? this.bgShowDye[this.dyeCur] : this.bgShowTr[this.trCur]); p.draw(3); }
+    if (ptOn && params[PI['pt.streak']] > 0.001) { p.setPipeline(this.pQuads); p.setBindGroup(0, this.bgQuads); p.draw(6, this.N); }
+    else if (ptOn) { p.setPipeline(this.pPoints); p.setBindGroup(0, this.bgPoints); p.draw(this.N); }
+    if (params[PI['lz.amount']] > 0.001) { p.setPipeline(this.pLaser); p.setBindGroup(0, this.bgLaser); p.draw(3); }
     if (rbOn) { p.setPipeline(this.pRibbon); p.setBindGroup(0, this.bgRibbon); p.draw(512); }
     if (params[PI['wv.amount']] > 0.001) { p.setPipeline(this.pWave); p.setBindGroup(0, this.bgWave); p.draw(6, 1023 * Math.max(1, Math.round(params[PI['wv.copies']]))); }
     if (params[PI['fd.amount']] > 0.001 || params[PI['st.amount']] > 0.001) { p.setPipeline(this.pField); p.setBindGroup(0, this.bgField); p.draw(3); }
     p.end();
-    p = pass(this.sdf.createView()); p.setPipeline(this.pSdf); p.setBindGroup(0, this.bgSdf); p.draw(3); p.end();
+    // 3D-Welt: Instanzen per Compute, dann MSAA-Pass mit Tiefe → scene (aufgelöst)
+    const w3On = params[PI['w3.amount']] > 0.001;
+    if (w3On || this.scenePrevOn) {
+      const ty = Math.round(params[PI['w3.type']]);
+      if (w3On) {
+        const c = enc.beginComputePass({ timestampWrites: tw('3d-welt') });
+        if (ty === 4) { c.setPipeline(this.pSpriteCS); c.setBindGroup(0, this.bgSpriteCS); c.dispatchWorkgroups(Math.ceil(this.NS / 256)); }
+        else { c.setPipeline(this.pWorldCS); c.setBindGroup(0, this.bgWorldCS[this.cur]); c.dispatchWorkgroups(Math.ceil(this.NI / 64)); }
+        c.end();
+      }
+      const p3 = enc.beginRenderPass({ colorAttachments: [{ view: this.sceneMS.createView(), resolveTarget: this.scene.createView(), loadOp: 'clear', clearValue: [0, 0, 0, 1], storeOp: 'discard' }],
+        depthStencilAttachment: { view: this.depthMS.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' }, timestampWrites: tw('3d-welt') });
+      if (w3On && ty === 4) { p3.setPipeline(this.pSprite); p3.setBindGroup(0, this.bgSprite); p3.draw(6, this.NS); }
+      else if (w3On) { p3.setPipeline(this.pCube); p3.setBindGroup(0, this.bgCube); p3.draw(36, this.NI); }
+      p3.end(); this.scenePrevOn = w3On;
+    }
+    p = pass(this.sdf.createView(), 'clear', 'sdf'); if (params[PI['sd.amount']] > 0.001) { p.setPipeline(this.pSdf); p.setBindGroup(0, this.bgSdf[this.cur]); p.draw(3); } p.end();
     const src = this.cur, dst = 1 - src;
-    p = pass(this.fb[dst].createView()); p.setPipeline(this.pWarp); p.setBindGroup(0, this.bgWarp[src]); p.draw(3); p.end();
-    p = pass(this.bloom.createView()); p.setPipeline(this.pBloom); p.setBindGroup(0, this.bgBloom[dst]); p.draw(3); p.end();
-    p = pass(this.ctx.getCurrentTexture().createView()); p.setPipeline(this.pComp); p.setBindGroup(0, this.bgComp[dst]); p.draw(3); p.end();
+    p = pass(this.fb[dst].createView(), 'clear', 'feedback'); p.setPipeline(this.pWarp); p.setBindGroup(0, this.bgWarp[src]); p.draw(3); p.end();
+    // Bloom: runter (½ … 1/64), dann additiv wieder hoch
+    const nb = this.bl.length;
+    p = pass(this.bl[0].createView(), 'clear', 'bloom'); p.setPipeline(this.pDown0); p.setBindGroup(0, this.bgDown0[dst]); p.draw(3); p.end();
+    for (let k = 1; k < nb; k++) { p = pass(this.bl[k].createView(), 'clear', 'bloom'); p.setPipeline(this.pDown); p.setBindGroup(0, this.bgDown[k]); p.draw(3); p.end(); }
+    for (let k = nb - 2; k >= 0; k--) { p = pass(this.bl[k].createView(), 'load', 'bloom'); p.setPipeline(this.pUp); p.setBindGroup(0, this.bgUp[k]); p.draw(3); p.end(); }
+    p = pass(this.ctx.getCurrentTexture().createView(), 'clear', 'composite'); p.setPipeline(this.pComp); p.setBindGroup(0, this.bgComp[dst]); p.draw(3); p.end();
     let probing = null;
     if (this.probeReq && !this.probeBusy) {
       probing = this.probeReq; this.probeReq = null; this.probeBusy = true;
-      p = pass(this.probeTex.createView()); p.setPipeline(this.pProbe); p.setBindGroup(0, this.bgProbe[dst]); p.draw(3); p.end();
+      p = pass(this.probeTex.createView(), 'clear', 'probe'); p.setPipeline(this.pProbe); p.setBindGroup(0, this.bgProbe[dst]); p.draw(3); p.end();
       enc.copyTextureToBuffer({ texture: this.probeTex }, { buffer: this.probeBuf, bytesPerRow: 256 }, [64, 36]);
     }
+    let rb = null;
+    if (labels.length) { rb = this.qRead[this.qIdx]; enc.resolveQuerySet(this.qs, 0, labels.length * 2, this.qResolve, 0); enc.copyBufferToBuffer(this.qResolve, 0, rb.buf, 0, labels.length * 16); rb.busy = true; this.qIdx = (this.qIdx + 1) % 3; }
     q.submit([enc.finish()]);
     this.cur = dst;
+    if (rb) rb.buf.mapAsync(GPUMapMode.READ).then(() => {
+      const a = new BigInt64Array(rb.buf.getMappedRange(0, labels.length * 16)), per = {}; let tot = 0;
+      for (let k = 0; k < labels.length; k++) { const ms = Number(a[2 * k + 1] - a[2 * k]) / 1e6; if (ms >= 0 && ms < 1000) { per[labels[k]] = (per[labels[k]] || 0) + ms; tot += ms; } }
+      rb.buf.unmap(); rb.busy = false;
+      const al = this.tsN < 10 ? 1 / (this.tsN + 1) : 0.08; this.tsN++;
+      for (const k in per) this.gpuMs[k] = (this.gpuMs[k] ?? per[k]) + al * (per[k] - (this.gpuMs[k] ?? per[k]));
+      for (const k in this.gpuMs) if (per[k] === undefined) this.gpuMs[k] *= 1 - al;
+      this.gpuTotal += al * (tot - this.gpuTotal);
+    }).catch(() => { rb.busy = false; });
     if (probing) this.probeBuf.mapAsync(GPUMapMode.READ).then(() => {
       const a = new Uint8Array(this.probeBuf.getMappedRange()), L = new Float32Array(64 * 36);
       let sum = 0, cov = 0, clip = 0, mot = 0;
@@ -3165,7 +4158,7 @@ class Engine {
      ============================================================ -->
 <script id="overlay">
 class Overlay {
-  constructor(cv) { this.cv = cv; this.g = cv.getContext('2d'); this.log = []; this.visible = true; this.flash = { kick: {}, snare: {}, hat: {} }; }
+  constructor(cv) { this.cv = cv; this.g = cv.getContext('2d'); this.log = []; this.hist = []; this.visible = true; this.flash = { kick: {}, snare: {}, hat: {} }; }
   resize(w, h, dpr) { this.w = w; this.h = h; this.dpr = dpr; this.cv.width = w * dpr; this.cv.height = h * dpr; }
   add(e, an) {
     this.log.push(e);
@@ -3175,108 +4168,164 @@ class Overlay {
       this.flash[fam][st] = e.t;
     }
   }
+  // P2.16: ein einziges Info-Fenster («Spalte», rechts über die ganze Höhe; bei offenem Editor links).
+  // Oben Status/Tempo, breites Zustandsband, 16tel-Muster, fallende Live-Spuren (Kick · Snare · Sub · Bass), Bänder, Visual.
   draw(s) {
     const g = this.g, { w, h } = this; g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); g.clearRect(0, 0, w, h);
     if (!this.visible || !s.bus) return;
-    const { bus, an } = s, c = bus.continuous, ck = bus.clock, now = bus.t;
-    const ACC = '#ff2e1f', INK = '#e9e9e6', DIM = 'rgba(233,233,230,.5)', FAINT = 'rgba(233,233,230,.18)', PANEL = 'rgba(0,0,0,.74)';
-    const MONO = '"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace';
-    this.log = this.log.filter(e => e.t > now - 12 * an.P);
-    const panel = (x, y, pw, ph) => { g.fillStyle = PANEL; g.fillRect(x, y, pw, ph); g.strokeStyle = 'rgba(233,233,230,.12)'; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, pw - 1, ph - 1); };
-    const txt = (x, y, t, col = INK, size = 12) => { g.font = `${size}px ${MONO}`; g.fillStyle = col; g.textBaseline = 'top'; g.fillText(t, x, y); };
-    const row = (x, y, label, value, col = INK) => { txt(x, y, label, DIM); txt(x + 78, y, value, col); };
-
-    // ---------- Panel links: Status, Pattern, Visual ----------
-    const L = 8, T = 8, PW = Math.min(470, w - 16); panel(L, T, PW, 368);
-    let y = T + 8; const x = L + 10;
-    txt(x, y, 'QZB VISUAL ENGINE · P2.9', DIM, 11); y += 20;
-    row(x, y, 'QUELLE', `${s.src} · ${s.engine} · ${Math.round(s.fps)} fps`); y += 16;
-    row(x, y, 'TEMPO', `${ck.bpm.toFixed(2)} BPM · ${ck.locked ? 'eingerastet' : 'sucht …'}${ck.halftime ? ' · HALFTIME' : ''}`, ck.locked ? INK : ACC); y += 16;
-    { const fresh = an.gramJumpT !== undefined && now - an.gramJumpT < 4; row(x, y, 'RASTER', `Takt ${ck.barIndex} · Phrase ${ck.phraseBar + 1}/${an.cfg.structure.phraseBars} · Fehler ${(an.phaseErr * 1000).toFixed(1)} ms${fresh ? ' · NEU' : ''}`, fresh ? ACC : undefined); y += 16; }
-    { const g = an.gramRes; row(x, y, 'DIE 1', !g ? 'sammelt Takte …' : `${g.ok ? 'sicher' : 'unsicher'} · Abstand ${g.margin.toFixed(2)} · K ${Math.round(g.H[0].kOcc * 100)} % · S ${Math.round(g.H[0].sOcc * 100)} %`, g && g.ok ? undefined : DIM); y += 16; }
-    row(x, y, 'ZUSTAND', bus.state, bus.state === 'DROP' ? ACC : INK); y += 16;
-    row(x, y, 'LATENZ', `${s.lat.toFixed(0)} ms Ausgabe + Analyse`); y += 16;
+    const { bus, an } = s, c = bus.continuous, ck = bus.clock, now = bus.t, P = an.P;
+    const ACC = '#ff2e1f', INK = '#e9e9e6', DIM = 'rgba(233,233,230,.55)', FAINT = 'rgba(233,233,230,.16)', GRID = 'rgba(233,233,230,.07)', LINE = 'rgba(233,233,230,.14)';
+    const MONO = '"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace', SANS = 'Inter,system-ui,sans-serif';
+    const OV = CONFIG.overlay;
+    if (this.hist.length && this.hist[this.hist.length - 1][0] > now) { this.hist.length = 0; this.log = this.log.filter(e => e.t <= now); }   // Zeitsprung (neue Datei)
+    this.log = this.log.filter(e => e.t > now - 12 * P);
+    this.hist.push([now, c.bands[0] || 0, c.harm || 0]);
+    while (this.hist.length && this.hist[0][0] < now - (OV.pastBeats + 1) * P) this.hist.shift();
+    const clamp01 = v => Math.max(0, Math.min(1, v || 0));
+    const T = (x, y, t, o = {}) => { g.font = `${o.w || 400} ${o.z || 12}px ${o.m ? MONO : SANS}`; g.fillStyle = o.c || INK; g.textAlign = o.a || 'left'; g.textBaseline = 'alphabetic'; g.fillText(t, x, y); return g.measureText(t).width; };
+    const R = (x, y, ww, hh, col) => { g.fillStyle = col; g.fillRect(x, y, ww, hh); };
+    const SR = (x, y, ww, hh, col, lw = 1) => { g.strokeStyle = col; g.lineWidth = lw; g.strokeRect(Math.round(x) + .5, Math.round(y) + .5, Math.max(0, Math.round(ww) - 1), Math.max(0, Math.round(hh) - 1)); };
+    const HL = (x, y, ww, col = LINE) => R(x, Math.round(y), ww, 1, col);
+    const mH = (x, y, ww, hh, v, col = INK) => { R(x, y, ww, hh, FAINT); R(x, y, ww * clamp01(v), hh, col); };
+    const kv = (x, y, k, v, col = INK) => { T(x, y, k, { z: 11, c: DIM }); T(x + 70, y, v, { z: 12, m: true, c: col }); };
     const NOTE = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'], nm = m => NOTE[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1);
     const DIV = { 1: '1/4', 1.5: '1/8T', 2: '1/8', 3: '1/16T', 4: '1/16' };
-    row(x, y, 'BASS', `${c.bassPitchOk ? 'Note ' + nm(Math.round(c.bassMidi)) + ` (${(440 * 2 ** ((c.bassMidi - 69) / 12)).toFixed(0)} Hz)` : 'Note –'} · ${c.wobbleRate ? 'LFO ' + (DIV[an.wobbleDiv] || '') : 'kein LFO'}`); y += 18;
-    // Beat-Anzeige
-    txt(x, y + 1, 'BEAT', DIM);
-    for (let i = 0; i < 4; i++) { const on = ck.beatInBar === i; g.fillStyle = on ? (i === 0 ? ACC : INK) : FAINT; const sz = on ? 13 * (1 - 0.35 * ck.beatPhase) : 9; g.fillRect(x + 78 + i * 20 + (13 - sz) / 2, y + (13 - sz) / 2, sz, sz); }
-    y += 24;
 
-    // Pattern: 16 Steps ab der 1, drei Zustände
-    txt(x, y, 'PATTERN · 16tel ab der 1', DIM, 11); txt(x + 254, y, 'ges/ok/verf', DIM, 10); y += 16;
-    const cw = 13, gx = x + 50;
-    for (let i = 0; i < 16; i += 4) txt(gx + i * cw + Math.floor(i / 4) * 3 + 2, y, String(i / 4 + 1), DIM, 10);
-    y += 13;
-    const cur = Math.floor(((ck.beatPos - an.down) * 4 % 16 + 16) % 16);
-    const rows = [['KICK', 'k', ACC, 'kick'], ['SNARE', 's', INK, 'snare']];
-    for (const [name, key, col, fam] of rows) {
-      txt(x, y + 1, name, DIM, 11);
-      for (let i = 0; i < 16; i++) {
-        const sl = (i + 4 * an.down) % 16, p = an._slotFreq(sl)[key], cx = gx + i * cw + Math.floor(i / 4) * 3;
-        const ch = an._predChoice(sl, i), sure = ch && (fam === 'kick' ? ch === 'kick' : ch !== 'kick');
-        if (sure) { g.fillStyle = col; g.fillRect(cx, y, cw - 3, 11); }                                         // wird vorhergesagt
-        else if (p >= 0.35) { g.strokeStyle = col; g.lineWidth = 1; g.strokeRect(cx + 0.5, y + 0.5, cw - 4, 10); }   // wahrscheinlich
-        else { g.fillStyle = FAINT; g.fillRect(cx + 4, y + 4, 2, 2); }                                         // selten
-        const fl = this.flash[fam][i]; if (fl !== undefined && now - fl < 0.12 && now >= fl) { g.strokeStyle = ACC; g.lineWidth = 2; g.strokeRect(cx - 1, y - 1, cw - 1, 13); }
+    // ---------- Fenster ----------
+    const CW = Math.min(OV.width, w - 16), left = !!this.hideRight, x = left ? 8 : w - CW - 8;
+    if (!left && ((this._hudN = (this._hudN || 0) + 1) % 30 === 1)) { const hb = document.getElementById('hud'); this._top = hb ? Math.round(hb.getBoundingClientRect().bottom) + 8 : 8; }
+    const y = left ? 8 : Math.min(this._top || 8, h * 0.3), H = h - y - 8;
+    R(x, y, CW, H, `rgba(0,0,0,${OV.panelAlpha})`); SR(x, y, CW, H, LINE);
+    const L = x + 16, Rr = x + CW - 16, IW = CW - 32;
+    let cy = y + 22;
+
+    // Kopf: Quelle, fps, GPU
+    T(L, cy, 'QZB Visual Engine', { z: 12, w: 700 }); T(Rr, cy, `${Math.round(s.fps)} fps`, { z: 12, m: true, a: 'right' }); cy += 16;
+    const gp = s.gpu, over = gp && gp.total > CONFIG.engine.adaptive.targetMs;
+    T(L, cy, `P2.16 · ${s.src} · ${s.engine}`, { z: 11, c: DIM });
+    T(Rr, cy, `${gp ? 'GPU ' + gp.total.toFixed(1) + ' ms · ' : ''}${Math.round((s.scale || 1) * 100)} %`, { z: 11, m: true, a: 'right', c: over ? ACC : DIM }); cy += 14;
+    if (gp) { T(L, cy, Object.entries(gp.passes).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(' · '), { z: 10, c: DIM }); cy += 6; }
+    HL(x, cy, CW);
+
+    // Tempo, Takt, Beat, Phrase
+    cy += 48;
+    T(L, cy, ck.bpm.toFixed(1), { z: 46, w: 700, c: ck.locked ? INK : DIM }); T(Rr, cy, `${ck.barIndex}.${ck.beatInBar + 1}`, { z: 24, m: true, a: 'right' }); cy += 18;
+    T(L, cy, `BPM · ${ck.locked ? 'eingerastet' : 'sucht …'}${ck.halftime ? ' · Halftime' : ''}`, { z: 11, c: ck.locked ? DIM : ACC }); T(Rr, cy, 'Takt', { z: 11, a: 'right', c: DIM }); cy += 12;
+    for (let i = 0; i < 4; i++) { const on = ck.beatInBar === i, sz = on ? 16 * (1 - 0.3 * ck.beatPhase) : 16, bx = L + i * 22; if (on) R(bx + (16 - sz) / 2, cy + (16 - sz) / 2, sz, sz, i === 0 ? ACC : INK); else SR(bx, cy, 16, 16, FAINT); }
+    cy += 26;
+    const PB = an.cfg.structure.phraseBars, pc = IW / PB;
+    for (let i = 0; i < PB; i++) R(L + i * pc, cy, pc - 1.5, 8, i === ck.phraseBar ? ACC : i < ck.phraseBar ? INK : i % 8 === 0 ? 'rgba(233,233,230,.3)' : FAINT);
+    cy += 22; T(L, cy, `Phrase ${ck.phraseBar + 1}/${PB}`, { z: 11, c: DIM }); cy += 12;
+
+    // Zustand als breites Band (P2.16: präsenter)
+    { const st = bus.state, age = now - bus.stateT, bars = Math.max(0, Math.floor(age / (4 * P))) + 1, k = clamp01(age / (OV.stateFadeBeats * P)), bh = OV.stateH, by = cy;
+      const bp = s.srcObj ? clamp01(s.srcObj.v.buildProg) : 0;
+      let label = st, right = `${bars}. Takt`, tc = INK, rc = DIM;
+      if (st === 'DROP') { R(L, by, IW, bh, INK); g.globalAlpha = 0.35 + 0.65 * k; R(L, by, IW, bh, ACC); g.globalAlpha = 1; tc = '#000'; rc = '#000'; }
+      else if (st === 'BUILD') { R(L, by, IW, bh, 'rgba(233,233,230,.07)'); R(L, by, IW * bp, bh, 'rgba(233,233,230,.3)'); SR(L, by, IW, bh, INK, 1.5); right = `${Math.round(bp * 100)} % · ${bars}. Takt`; }
+      else if (st === 'BREAKDOWN') { R(L, by, IW, bh, `rgba(233,233,230,${0.06 + 0.3 * (1 - k)})`); SR(L, by, IW, bh, INK, 1.5); }
+      else { SR(L, by, IW, bh, DIM); label = 'WARTET'; right = ''; tc = DIM; }
+      T(L + 12, by + bh / 2 + 7, label, { z: OV.stateFont, w: 700, c: tc }); if (right) T(Rr - 12, by + bh / 2 + 5, right, { z: 12, m: true, a: 'right', c: rc });
+      cy += bh + 24; }
+
+    // Werte
+    { const gr = an.gramRes; kv(L, cy, 'Die 1', !gr ? 'sammelt Takte …' : `${gr.ok ? 'sicher' : 'unsicher'} · K ${Math.round(gr.H[0].kOcc * 100)} · S ${Math.round(gr.H[0].sOcc * 100)}`, gr && gr.ok ? INK : DIM); cy += 18; }
+    { const fresh = an.gramJumpT !== undefined && now - an.gramJumpT < 4; kv(L, cy, 'Raster', `±${(an.phaseErr * 1000).toFixed(1)} ms${fresh ? ' · NEU' : ''}`, fresh ? ACC : INK); cy += 18; }
+    kv(L, cy, 'Latenz', `${s.lat.toFixed(0)} ms`); cy += 18;
+    kv(L, cy, 'Bass', `${c.bassPitchOk ? nm(Math.round(c.bassMidi)) + ' · ' + (440 * 2 ** ((c.bassMidi - 69) / 12)).toFixed(1) + ' Hz' : '–'} · ${c.wobbleRate ? 'LFO ' + (DIV[an.wobbleDiv] || '') : 'kein LFO'}`, c.bassPitchOk ? ACC : DIM); cy += 8;
+    HL(x, cy, CW); cy += 20;
+
+    // 16tel-Muster ab der 1: ■ vorhergesagt · heller Rahmen häufig · Punkt selten · roter Rahmen = gerade gesendet
+    { const gx = L + 44, cw = (IW - 44 - 9) / 16, ch = 12, cur = Math.floor(((ck.beatPos - an.down) * 4 % 16 + 16) % 16), X = i => gx + i * cw + Math.floor(i / 4) * 3;
+      for (let i = 0; i < 16; i += 4) T(X(i), cy, String(i / 4 + 1), { z: 10, m: true, c: DIM });
+      cy += 6;
+      for (const [name, key, col, fam] of [['Kick', 'k', ACC, 'kick'], ['Snare', 's', INK, 'snare']]) {
+        T(L, cy + ch - 2, name, { z: 11, c: DIM });
+        for (let i = 0; i < 16; i++) {
+          const sl = (i + 4 * an.down) % 16, p = an._slotFreq(sl)[key], cx = X(i), chs = an._predChoice(sl, i), sure = chs && (fam === 'kick' ? chs === 'kick' : chs !== 'kick');
+          if (sure) R(cx, cy, cw - 2, ch, col); else if (p >= 0.35) SR(cx, cy, cw - 2, ch, col); else R(cx + cw / 2 - 2, cy + ch / 2 - 1, 2, 2, FAINT);
+          const fl = this.flash[fam][i]; if (fl !== undefined && now - fl < 0.12 && now >= fl) SR(cx - 2, cy - 2, cw + 2, ch + 4, ACC, 2);
+        }
+        cy += ch + 5;
       }
-      const ps = an.predStats[fam]; txt(x + 254, y + 1, `${ps.sent}/${ps.hit}/${ps.miss}`, INK, 11);
-      y += 15;
-    }
-    g.fillStyle = INK; g.fillRect(gx + cur * cw + Math.floor(cur / 4) * 3, y, cw - 3, 2); y += 8;
-    txt(x, y, '■ wird vorhergesagt   □ häufig (letzte 8 Takte)   · selten', DIM, 10); y += 13;
-    txt(x, y, 'roter Rahmen = Vorhersage gesendet · Zahlen: gesendet/bestätigt/verfehlt', DIM, 10); y += 20;
+      R(X(cur), cy - 2, cw - 2, 2, INK); cy += 12;
+      const pk = an.predStats.kick, ps = an.predStats.snare;
+      T(L, cy, `Vorhersage gesendet/ok/verfehlt · K ${pk.sent}/${pk.hit}/${pk.miss} · S ${ps.sent}/${ps.hit}/${ps.miss}`, { z: 10, c: DIM }); cy += 8; }
 
-    // Visual
+    // Platz verteilen: Spuren füllen den Rest, bei wenig Höhe fallen die Bänder weg
+    const VIS_H = 74, BAND_H = 11 * 13 + 22;
+    const lanesTop = cy + 24;
+    let laneH = y + H - VIS_H - BAND_H - lanesTop - 10, showBands = true;
+    if (laneH < OV.minLaneH) { showBands = false; laneH += BAND_H; }
+    laneH = Math.max(40, laneH);
+
+    // ---------- Fallende Live-Spuren: Vorhersage oben, Jetzt-Linie, Erkanntes darunter ----------
+    { const LANES = [['Kick', INK], ['Snare', INK], ['Sub', DIM], ['Bass', ACC]], lx0 = L + 44, LW = IW - 44, lw = LW / LANES.length;
+      const span = (OV.futureBeats + OV.pastBeats) * P, pps = laneH / span, nowY = lanesTop + laneH * OV.futureBeats / (OV.futureBeats + OV.pastBeats);
+      const Y = t => nowY + (now - t) * pps, tTop = now + OV.futureBeats * P, tBot = now - OV.pastBeats * P;
+      LANES.forEach(([n, col], i) => { T(lx0 + i * lw, lanesTop - 6, n, { z: 10, c: i === 3 ? ACC : DIM }); R(lx0 + i * lw, lanesTop, lw - 6, laneH, 'rgba(233,233,230,.035)'); });
+      g.save(); g.beginPath(); g.rect(L, lanesTop, IW + 2, laneH); g.clip();
+      const b0 = Math.ceil(an.beatPos(tBot)), b1 = Math.floor(an.beatPos(tTop));
+      for (let b = b0; b <= b1; b++) {
+        const yy = Y(an.timeOfBeat(b)), isBar = (((b - an.down) % 4) + 4) % 4 === 0;
+        HL(lx0, yy, LW - 6, isBar ? LINE : GRID);
+        if (isBar) T(L, yy + 4, String(Math.floor((b - an.down) / 4)), { z: 10, m: true, c: DIM });
+      }
+      const mh = Math.max(3, pps * P / 4 * 0.5);
+      // Vorhersage (Zukunft): was das Muster auf den kommenden 16teln erwarten würde – nur eingerastet im Drop
+      if (ck.locked && bus.state === 'DROP') {
+        for (let q = Math.floor(an.beatPos(now) * 4) + 1; q <= Math.floor(an.beatPos(tTop) * 4); q++) {
+          const sl = ((q % 16) + 16) % 16, rel = (((q - 4 * an.down) % 16) + 16) % 16, chs = an._predChoice(sl, rel);
+          if (!chs) continue;
+          SR(lx0 + (chs === 'kick' ? 0 : lw) + 2, Y(an.timeOfBeat(q / 4)) - mh, lw - 10, chs === 'breakSnare' ? mh * 0.6 : mh, 'rgba(233,233,230,.6)');
+        }
+      }
+      // Erkannt (Vergangenheit) + gesendete Vorhersagen (hohl) + Bass-Noten + Marker
+      for (const e of this.log) {
+        if (e.t < tBot || e.t > now) continue;
+        const yy = Y(e.t), a = 1 - 0.7 * (now - e.t) / (OV.pastBeats * P);
+        if (e.type === 'kick' || e.type === 'snare' || e.type === 'breakSnare') {
+          const lx = lx0 + (e.type === 'kick' ? 0 : lw) + 2, hh = e.type === 'breakSnare' ? mh * 0.6 : mh;
+          if (e.predicted) SR(lx, yy - hh, lw - 10, hh, `rgba(233,233,230,${0.55 * a})`);
+          else R(lx, yy - hh, lw - 10, hh, e.type === 'breakSnare' ? `rgba(233,233,230,${0.5 * a})` : e.type === 'kick' ? `rgba(255,46,31,${a})` : `rgba(233,233,230,${a})`);
+        } else if (e.type === 'bassNote') {
+          const lx = lx0 + 3 * lw; R(lx, yy - 1, 6, 2, ACC); T(lx + lw - 8, yy - 3, nm(e.note) + (e.dir > 0 ? '↑' : e.dir < 0 ? '↓' : ''), { z: 10, m: true, a: 'right', c: ACC });
+        } else if (['drop', 'breakdownStart', 'buildStart', 'phraseStart', 'fill'].includes(e.type)) {
+          const big = e.type === 'drop' || e.type === 'breakdownStart' || e.type === 'buildStart', col = e.type === 'drop' ? ACC : e.type === 'fill' ? 'rgba(255,46,31,.6)' : e.type === 'phraseStart' ? DIM : INK;
+          R(lx0, Math.round(yy) - (big ? 1 : 0), LW - 6, big ? 2 : 1, col);
+          const lab = e.type === 'phraseStart' ? 'P' + e.len : { drop: 'DROP', breakdownStart: 'BREAKDOWN', buildStart: 'BUILD', fill: 'FILL' }[e.type];
+          if (big) { const tw = T(-999, 0, lab, { z: 11, w: 700 }); R(lx0, yy - 15, tw + 10, 14, col); T(lx0 + 5, yy - 4, lab, { z: 11, w: 700, c: '#000' }); }
+          else T(lx0 + 3, yy - 3, lab, { z: 10, c: col });
+        }
+      }
+      // Sub und Bass-Bewegung als Verlauf
+      for (const [bi, col, li] of [[1, 'rgba(233,233,230,.75)', 2], [2, ACC, 3]]) {
+        const lx = lx0 + li * lw + 2, ww = lw - 10; g.beginPath(); let first = true;
+        for (const p of this.hist) { const X = lx + ww * clamp01(p[bi]), yy = Y(p[0]); if (first) { g.moveTo(X, yy); first = false; } else g.lineTo(X, yy); }
+        g.strokeStyle = col; g.lineWidth = 1.5; g.stroke();
+      }
+      g.restore();
+      R(lx0 - 4, Math.round(nowY), LW - 2, 2, ACC); T(L, nowY + 4, 'jetzt', { z: 10, c: ACC });
+    }
+    cy = lanesTop + laneH + 14;
+
+    // ---------- Pegel pro Band (relativ zum laufenden Maximum) ----------
+    if (showBands) {
+      HL(x, cy - 4, CW); cy += 8;
+      const B = [['Sub 30–60', c.bands[0], ACC], ['Kick-Körper 50–100', c.bands[1]], ['Kick-Click 2–5k', c.bands[2]], ['Snare-Körper 180–250', c.bands[3]], ['Snare-Crack 3–8k', c.bands[4]],
+        ['Mids 100–800', c.bands[5]], ['Hats 8–16k', c.bands[6]], ['Bass-Bewegung 0.4–1.6k', c.harm], [`Bass-LFO ${c.bassLfoOk ? '(Raster)' : '(roh)'}`, c.bassLfo], ['Gesamtpegel RMS', c.rms], ['Stereobreite', c.width]];
+      B.forEach(([n, v, col], i) => { T(L, cy + i * 13 + 9, n, { z: 10, c: DIM }); mH(L + IW * 0.52, cy + i * 13 + 2, IW * 0.48, 7, v, col || INK); });
+    }
+
+    // ---------- Visual (unten angeschlagen) ----------
     if (s.dir) {
-      txt(x, y, 'VISUAL', DIM, 11); y += 16;
-      row(x, y, 'PRESET', s.dir.name.slice(0, 32), ACC); y += 16;
-      row(x, y, 'DIRECTOR', `${s.dir.auto ? 'automatisch' : 'manuell'} · Intensity ${s.intensity.toFixed(2)}`); y += 20;
-      const mm = [['Kick', s.srcObj.get('kick')], ['Snare', s.srcObj.get('snare')], ['Backbt', s.srcObj.v.back], ['B-LFO', s.srcObj.v.bassLfo], ['B-Ton', s.srcObj.v.bassPitch], ['Drop', s.srcObj.v.sDrop], ['Build', s.srcObj.v.buildProg]];
-      mm.forEach(([n, v], i) => { const mx = x + i * 46; g.fillStyle = FAINT; g.fillRect(mx, y, 40, 6); g.fillStyle = i < 2 ? ACC : INK; g.fillRect(mx, y, 40 * Math.min(1, Math.max(0, v || 0)), 6); txt(mx, y + 9, n, DIM, 10); });
+      const d = s.dir, def = d.cur.def, fam = def.family || 'grime', FL = PRESETS.filter(p => (p.family || 'grime') === fam), vy = y + H - VIS_H + 18;
+      HL(x, vy - 22, CW);
+      T(L, vy, def.name.slice(0, 26), { z: 14, w: 700, c: ACC }); T(Rr, vy, `${fam} ${FL.indexOf(def) + 1}/${FL.length}`, { z: 11, a: 'right', c: DIM });
+      T(L, vy + 17, `${d.auto ? 'Auto' : 'Manuell'} · Int ${s.intensity.toFixed(2)}${c.key ? ' · ' + c.key : ''}${d.next ? ` · → ${d.next.def.name} ${Math.round(d.m * 100)} %` : ''}`, { z: 11, c: DIM });
+      const v = s.srcObj ? s.srcObj.v : {}, MM = [['Riser', v.riser, ACC], ['Build', v.buildProg, INK], ['Drop', v.sDrop, ACC], ['Backbt', v.back, INK], ['B-LFO', v.bassLfo, INK], ['B-Hell', v.bassBright, INK]], mw = IW / MM.length;
+      MM.forEach(([n, val, col], i) => { mH(L + i * mw, vy + 29, mw - 8, 4, val, col); T(L + i * mw, vy + 44, n, { z: 9, c: DIM }); });
     }
-
-    // ---------- Panel rechts: Pegel pro Band (Klartext) ----------
-    const B = [['Sub', '30–60 Hz', c.bands[0], ACC], ['Kick-Körper', '50–100 Hz', c.bands[1]], ['Kick-Click', '2–5 kHz', c.bands[2]], ['Snare-Körper', '180–250 Hz', c.bands[3]],
-      ['Snare-Crack', '3–8 kHz', c.bands[4]], ['Mids', '100–800 Hz', c.bands[5]], ['Hats', '8–16 kHz', c.bands[6]], ['Bass-Bewegung', '0.4–1.6 kHz', c.harm],
-      ['Bass-LFO', c.bassLfoOk ? 'im Raster' : 'roh', c.bassLfo], ['Gesamtpegel', 'RMS', c.rms], ['Stereobreite', 'Seite/Mitte', c.width]];
-    const narrow = w < 820, RW = 300, rx = narrow ? L : w - RW - 8, ry = narrow ? T + 376 : T, RH = 22 + B.length * 17;
-    if (!this.hideRight && (!narrow || h > 900)) {
-      panel(rx, ry, RW, RH); txt(rx + 10, ry + 8, 'PEGEL PRO BAND (relativ zum laufenden Maximum)', DIM, 10);
-      B.forEach(([n, f, v, col], i) => {
-        const yy = ry + 24 + i * 17; txt(rx + 10, yy, n, INK, 11); txt(rx + 112, yy + 1, f, DIM, 10);
-        g.fillStyle = FAINT; g.fillRect(rx + 200, yy + 2, 88, 8); g.fillStyle = col || INK; g.fillRect(rx + 200, yy + 2, 88 * Math.max(0, Math.min(1, v || 0)), 8);
-      });
-    }
-
-    // ---------- Zeitleiste unten: letzte 2 Takte ----------
-    const win = 8 * an.P, tx = 8, tw = w - 16, tH = 92, ty = h - tH - 8, lx = 58;
-    const X = t => tx + lx + (t - (now - win)) / win * (tw - lx - 4);
-    panel(tx, ty, tw, tH);
-    const b0 = Math.ceil(an.beatPos(now - win)), b1 = Math.floor(an.beatPos(now));
-    for (let b = b0; b <= b1; b++) {
-      const xx = X(an.timeOfBeat(b)), isBar = (((b - an.down) % 4) + 4) % 4 === 0;
-      g.fillStyle = isBar ? 'rgba(233,233,230,.45)' : 'rgba(233,233,230,.12)'; g.fillRect(xx, ty + 4, 1, tH - 8);
-      if (isBar) txt(xx + 3, ty + 4, String(Math.floor((b - an.down) / 4)), DIM, 10);
-    }
-    const R = { kick: 18, snare: 33, breakSnare: 33, hat: 48, bass: 63, bassNote: 63, stab: 78 };
-    [['KICK', 18], ['SNARE', 33], ['HATS', 48], ['BASS', 63], ['MIDS', 78]].forEach(([n, yy]) => txt(tx + 8, ty + yy - 6, n, DIM, 10));
-    for (const e of this.log) {
-      if (e.t < now - win || e.t > now) continue;
-      const xx = X(e.t);
-      if (R[e.type] !== undefined) {
-        const col = e.type === 'kick' ? ACC : (e.type === 'breakSnare' || e.type === 'bass') ? DIM : INK, yy = ty + R[e.type];
-        if (e.type === 'bassNote') { g.fillStyle = ACC; g.fillRect(xx, yy - 5, 2, 10); txt(xx + 4, yy - 6, nm(e.note) + (e.dir > 0 ? '↑' : e.dir < 0 ? '↓' : ''), INK, 10); continue; }
-        const hh = e.type === 'breakSnare' ? 6 : e.type === 'hat' ? 7 : 11;
-        if (e.predicted) { g.strokeStyle = col; g.lineWidth = 1; g.strokeRect(xx - 3, yy - hh / 2, 6, hh); }
-        else { g.fillStyle = col; g.fillRect(xx - 1.5, yy - hh / 2, 3, hh); }
-      } else if (['drop', 'breakdownStart', 'buildStart', 'phraseStart', 'fill'].includes(e.type)) {
-        g.fillStyle = e.type === 'drop' || e.type === 'fill' ? ACC : INK; g.fillRect(xx, ty + 4, 2, tH - 8);
-        txt(xx + 4, ty + tH - 16, e.type === 'phraseStart' ? 'P' + e.len : { drop: 'DROP', breakdownStart: 'BREAKDOWN', buildStart: 'BUILD', fill: 'FILL' }[e.type], e.type === 'drop' ? ACC : INK, 10);
-      }
-    }
-    g.fillStyle = ACC; g.fillRect(tx + tw - 4, ty + 4, 2, tH - 8);
   }
 }
 </script>
@@ -3295,7 +4344,7 @@ const PALETTES_DEFAULT = PALETTES.map(([n, st]) => [n, st.slice()]);
 const GROUPS = [
   ['g1', 'Generator 1'], ['g2', 'Generator 2'], ['gl', 'Generator-Mischung'], ['wv', 'Wellenform'], ['rd', 'Reaction-Diffusion (Generator «Culture»)'],
   ['ly', 'Bildfokus'], ['fb', 'Feedback / Warp'], ['pt', 'Partikel'], ['sd', 'SDF-Szene'], ['rb', 'Bass-Ribbon'],
-  ['fd', 'Analoge Felder'], ['st', 'Stempel'], ['co', 'Look / Composite'],
+  ['fd', 'Analoge Felder'], ['st', 'Stempel'], ['w3', '3D-Welt'], ['cm', 'Kamera'], ['sm', 'Simulation (Fluid/Physarum/Rauch)'], ['lz', 'Laser / Licht-Rig'], ['dr', 'Dramaturgie'], ['co', 'Look / Composite'],
 ];
 const GEN_LABELS = { amount: 'Helligkeit', type: 'System (0 Terrain · 1 Matrix · 2 Shards · 3 Slabs · 4 Orbits · 5 Sonar · 6 Streaks · 7 Dots · 8 Filament · 9 Culture · 10 Moiré · 11 Strings · 12 Constellation · 13 Phyllotaxis · 14 Partition · 15 Lightning · 16 Rain · 17 Caustics · 18 Frames · 19 Cipher)',
   scale: 'Grösse', speed: 'Tempo', detail: 'Detail', react: 'Reaktion (Kick/Snare)', angle: 'Winkel', thick: 'Strichstärke', depth: 'Tiefe/Neigung', seed: 'Variante' };
@@ -3312,7 +4361,7 @@ const LABELS = {
   'fb.mirror': 'Spiegel', 'fb.tunnel': 'Tunnel', 'fb.blur': 'Weichheit', 'fb.sharpen': 'Schärfe', 'fb.glitch': 'Glitch-Bänder', 'fb.hue': 'Farbdrift',
   'pt.amount': 'Menge/Helligkeit', 'pt.flow': 'Flow', 'pt.flowScale': 'Flow-Massstab', 'pt.drag': 'Trägheit', 'pt.attract': 'Anziehung', 'pt.shape': 'Form (Ring/Linie/Gitter/Lissajous/Attraktor)',
   'pt.size': 'Grösse', 'pt.orbit': 'Umlauf', 'pt.burst': 'Burst', 'pt.shear': 'Scherung', 'pt.wobble': 'Wobble',
-  'sd.amount': 'Helligkeit', 'sd.scene': 'Szene (Tunnel/Monolith/Gitter/Fraktal/Blob/Gates)', 'sd.speed': 'Kamera-Tempo', 'sd.twist': 'Verdrillung', 'sd.displace': 'Verformung', 'sd.rep': 'Wiederholung',
+  'sd.amount': 'Helligkeit', 'sd.scene': 'Szene (Tunnel/Monolith/Gitter/Fraktal/Blob/Gates/Halle/Chrom)', 'sd.speed': 'Kamera-Tempo', 'sd.twist': 'Verdrillung', 'sd.displace': 'Verformung', 'sd.rep': 'Wiederholung',
   'sd.roll': 'Kamera-Neigung', 'sd.pulse': 'Puls', 'sd.glow': 'Glühen',
   'rb.amount': 'Helligkeit', 'rb.mode': 'Form (Ring/Linie/Lissajous)', 'rb.radius': 'Radius/Höhe', 'rb.amp': 'Ausschlag', 'rb.width': 'Strichstärke', 'rb.spin': 'Drehung',
   'fd.amount': 'Helligkeit', 'fd.type': 'Typ (Scan/Barcode/Halbton/Höhenlinien)', 'fd.density': 'Dichte', 'fd.warp': 'Bass-Verformung', 'fd.speed': 'Tempo', 'fd.thick': 'Strichstärke',
@@ -3321,7 +4370,24 @@ const LABELS = {
   'co.exposure': 'Belichtung', 'co.palette': 'Palette', 'co.palShift': 'Palette verschieben', 'co.contrast': 'Kontrast', 'co.bloom': 'Bloom', 'co.chroma': 'Farbtrennung', 'co.grain': 'Grain',
   'co.vignette': 'Vignette', 'co.invert': 'Invertieren', 'co.flash': 'Flash', 'co.slice': 'Slice-Glitch', 'co.scan': 'Scanlines', 'co.weave': 'Gate-Weave', 'co.flicker': 'Flicker',
   'co.halation': 'Halation', 'co.jitter': 'Zeilen-Jitter', 'co.dust': 'Staub/Kratzer',
+  'co.mono': 'Mono (1 = Gradient-Map wie bisher, 0 = echte Farben)', 'co.sat': 'Sättigung (Farbweg)',
+  'w3.amount': 'Helligkeit', 'w3.type': 'Welt (0 Skyline · 1 LED-Wand · 2 Monolith-Halle · 3 Voxel-Feld · 4 Attraktor)', 'w3.density': 'Dichte / Variante', 'w3.react': 'Reaktion',
+  'w3.edge': 'Kantenleuchten', 'w3.emit': 'Emission (Fenster/Bildschirm)', 'w3.light': 'Licht', 'w3.fog': 'Nebel', 'w3.tint': 'Farbe (Position in der Palette)', 'w3.dry': 'Trocken (am Feedback vorbei)', 'w3.hide2d': '2D-Ebenen ausblenden (nur Quelle)', 'sd.lit': 'Licht, Schatten, Spiegelung',
+  'pt.streak': 'Spurlänge (0 = Punkte)', 'pt.psize': 'Strichbreite (px)', 'pt.fluid': 'Mitreissen im Fluid',
+  'sm.amount': 'Helligkeit', 'sm.type': 'System (0 Fluid/Tinte · 1 Physarum · 2 Rauch)', 'sm.react': 'Reaktion (Kick/Snare)', 'sm.stir': 'Rührer / Ablage', 'sm.swirl': 'Wirbel / Sensorwinkel',
+  'sm.visc': 'Zähigkeit / Sensorweite', 'sm.fade': 'Verblassen', 'sm.tint': 'Farbe (Position in der Palette)', 'sm.dry': 'Trocken (am Feedback vorbei)',
+  'cm.mode': 'Kamera (0 Orbit · 1 Flug · 2 Kran)', 'cm.speed': 'Tempo', 'cm.dist': 'Abstand', 'cm.height': 'Höhe', 'cm.fov': 'Brennweite (FOV °)', 'cm.tilt': 'Neigung',
+  'fb.sort': 'Pixel-Sort', 'fb.sortThr': 'Pixel-Sort-Schwelle',
+  'lz.amount': 'Helligkeit', 'lz.type': 'Typ (0 Fächer · 1 Kreuz-Scanner · 2 Lichtvorhang · 3 Lampen-Rig)', 'lz.count': 'Strahlen', 'lz.spread': 'Spreizung',
+  'lz.speed': 'Schwenk-Tempo', 'lz.width': 'Strahlbreite', 'lz.haze': 'Dunst', 'lz.chase': 'Chase (0 alle · 1 Lauflicht · 2 Kick/Snare · 3 gelerntes Muster · 4 Zufall pro Takt)',
+  'lz.react': 'Kick-Reaktion', 'lz.y': 'Höhe der Quelle', 'lz.tint': 'Farbe (Position in der Palette)', 'lz.dry': 'Trocken (am Feedback vorbei)',
+  'dr.strobe': 'Strobe (Build steigernd, Drop-Anfang, Fills)', 'dr.impact': 'Impact beim Drop', 'dr.tension': 'Build-Spannung', 'dr.blackout': 'Blackout vor dem Drop',
+  'co.keyHue': 'Tonart → Farbton (Quintenzirkel)',
+  'dr.trans': 'Übergang (0 Morph · 1 Luma-Wipe · 2 Iris · 3 Datamosh · 4 Auflösung · 5 Zufall)',
+  'cm.shake': 'Ruck bei Kick', 'cm.cut': 'Schnitt alle n Takte (0 = aus)', 'cm.dolly': 'Dolly über die Phrase',
 };
+// P2.10: Farbe/Trocken-Anteil für jede Ebene
+for (const k of ['g1', 'g2', 'pt', 'sd', 'rb', 'wv', 'fd']) { LABELS[k + '.tint'] = 'Farbe (Position in der Palette)'; LABELS[k + '.dry'] = 'Trocken (am Feedback vorbei)'; }
 const STAMP_KEYS = [['kick', 'Kick'], ['snare', 'Snare'], ['hat', 'Hat'], ['stab', 'Mid-Stab'], ['bassNote', 'Bass-Note']];
 
 class PresetStore {
@@ -3569,13 +4635,175 @@ async function checkedRandom(ctx, tag) {
 const $ = id => document.getElementById(id);
 const gfx = $('gfx'), dbgCv = $('dbg'), startEl = $('start'), hud = $('hud'), msg = $('msg'), devSel = $('dev');
 const overlay = new Overlay(dbgCv);
-const src = new Sources(), director = new Director(PRESETS, CONFIG.director), stamps = new Stamps();
+// ============================================================
+// DRAMATURGIE (P2.13): Strobe-Grammatik, Build-Spannung, Pre-Drop-Blackout, Impact, Übergänge, Laser-Chase.
+// Läuft auf der CPU und liefert 12 Werte an die Engine (sys.fx/fx2/fx3). Alle Blitze teilen sich ein Budget von
+// CONFIG.dramaturgy.strobeMaxHz pro Sekunde (Fotosensibilität).
+// ============================================================
+// ============================================================
+// MUSIK-MERKMALE (P2.15): Riser, Impact, Tonart → Farbe, Bass-Helligkeit, Pre-Drop.
+// Läuft im Hauptthread auf dem AnalyserNode-Spektrum (dB), schreibt in bus.continuous; Impact als Event.
+// Einschätzung: Schwellen auf Testsignal + Plausibilität gesetzt, an echten Tracks nachjustieren (docs/EVAL.md).
+// ============================================================
+const KEY_MAJ = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88], KEY_MIN = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+const KEY_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+class MusicFeatures {
+  constructor() {
+    this.cF = 0; this.cS = 0; this.hF = 0; this.hS = 0; this.fluxS = 0; this.riser = 0; this.riserPeak = 0; this.lastImpact = -9;
+    this.chroma = new Float32Array(12); this.keyT = 0; this.key = -1; this.cand = -1; this.candN = 0; this.hue = 0; this.hueOk = false;
+    this.bb = 0; this.rF = 0; this.rS = 0; this.tC = 0; this.tH = 0; this.init = false; this.fluxMax = 0;
+  }
+  update(db, sr, fftSize, dt, bus, now, spec) {
+    const M = CONFIG.music, c = bus.continuous, n = db.length, hz = sr / fftSize, mag = i => Math.pow(10, db[i] / 20);
+    // Bänder: Hochton 2–12 kHz, Sub 30–90 Hz, Bass-Grund 30–150, Bass-Obertöne 150–600
+    let hf = 0, sub = 0, b0 = 0, b1 = 0, tot = 0;
+    for (let i = 1; i < n; i++) {
+      const f = i * hz, m = mag(i), p = m * m; tot += p;
+      if (f >= 2000 && f < 12000) hf += p; if (f >= 30 && f < 90) sub += p;
+      if (f >= 30 && f < 150) b0 += p; else if (f >= 150 && f < 600) b1 += p;
+    }
+    const a = (tau) => 1 - Math.exp(-dt / tau), lc = Math.log2(Math.max(200, spec.centroid || 200)), lh = Math.log10(hf + 1e-12);
+    // Riser = anhaltender Trend: Ableitung der geglätteten Kurven (1 s), über 2.5 s gemittelt → Drum-Schwankungen heben sich auf
+    const pc = this.cF, ph = this.hF;
+    this.cF += (lc - this.cF) * a(1); this.hF += (lh - this.hF) * a(1); this.hS += (lh - this.hS) * a(3);
+    if (dt > 0 && this.init) { this.tC += ((this.cF - pc) / dt - this.tC) * a(2.5); this.tH += ((this.hF - ph) / dt - this.tH) * a(2.5); }
+    this.init = true;
+    const rise = Math.max(0, this.tC * 0.8 + this.tH * 0.5 - 0.05);
+    this.age = (this.age || 0) + dt;
+    this.riser += ((this.age > 3 ? Math.min(1, rise * M.riserGain) : 0) - this.riser) * a(0.25); c.riser = this.riser;
+    this.riserPeak = Math.max(this.riser, this.riserPeak * Math.exp(-dt / 4));
+    // Pre-Drop: im Build fällt der Gesamtpegel abrupt, nachdem ein Riser lief
+    const lt = Math.log10(tot + 1e-12); this.rF += (lt - this.rF) * a(0.05); this.rS += (lt - this.rS) * a(1.5);
+    c.preDrop = bus.state === 'BUILD' && this.riserPeak > 0.3 && this.rF < this.rS - 0.6 ? 1 : 0;   // −6 dB
+    // Bass-Helligkeit: Obertöne / Grund
+    const bOn = b0 > 0.02 * tot, r = b1 / (b0 + 1e-12); this.bb += ((bOn ? r / (1 + r) : 0) - this.bb) * a(bOn ? 0.15 : 0.6); c.bassBright = this.bb;   // ohne Bass → 0
+    // Impact: Flux-Spitze mit Höhen (Crash) und Sub zugleich, nicht direkt nach einem anderen
+    const fx = spec.flux || 0; let impact = null;
+    // … und deutlich über der stärksten Spitze der letzten Sekunden (im laufenden Drop ist jeder Kick ähnlich laut → kein Impact)
+    if (fx > M.impactFlux * this.fluxS && fx > 2 * this.fluxMax && this.fluxS > 0 && now - this.lastImpact > M.impactHoldSec && lh > this.hS + 0.3 && sub > 1e-6 * tot) {
+      this.lastImpact = now; impact = { type: 'impact', t: now, s: Math.min(1, fx / (M.impactFlux * this.fluxS * 2)) };
+    }
+    this.fluxS += (fx - this.fluxS) * a(2); this.fluxMax = Math.max(fx, this.fluxMax * Math.exp(-dt / 4));
+    // Chroma 80 Hz … 2 kHz, Tonart per Krumhansl-Profil alle 0.5 s, Wechsel erst nach keyConfirm Auswertungen
+    const k = a(M.keySec);
+    for (let i = 1; i < n; i++) { const f = i * hz; if (f < 80 || f > 2000) continue; const m = mag(i), pc = ((Math.round(12 * Math.log2(f / 440)) + 69) % 12 + 12) % 12; this.chroma[pc] += (m * m - this.chroma[pc]) * k; }
+    this.keyT += dt;
+    if (this.keyT > 0.5) {
+      this.keyT = 0; let best = -2, bk = -1; const ch = this.chroma, mu = ch.reduce((x, y) => x + y, 0) / 12;
+      if (mu > 1e-9) for (let t = 0; t < 24; t++) {
+        const P = t < 12 ? KEY_MAJ : KEY_MIN, ro = t % 12; let sxy = 0, sxx = 0, syy = 0; const pm = P.reduce((x, y) => x + y, 0) / 12;
+        for (let j = 0; j < 12; j++) { const x = ch[(j + ro) % 12] - mu, y = P[j] - pm; sxy += x * y; sxx += x * x; syy += y * y; }
+        const corr = sxy / Math.sqrt(sxx * syy + 1e-20); if (corr > best) { best = corr; bk = t; }
+      }
+      if (bk >= 0 && best > 0.5) {
+        if (bk === this.key) this.candN = 0;
+        else if (bk === this.cand) { if (++this.candN >= M.keyConfirm || this.key < 0) { this.key = bk; this.candN = 0; } }
+        else { this.cand = bk; this.candN = 1; if (this.key < 0) this.key = bk; }
+      }
+    }
+    if (this.key >= 0) {
+      // Quintenzirkel: Moll auf die parallele Dur-Tonart → verwandte Tonarten liegen farblich nah beieinander
+      const tonic = this.key < 12 ? this.key : (this.key % 12 + 3) % 12, h = ((tonic * 7) % 12) / 12;
+      if (!this.hueOk) { this.hue = h; this.hueOk = true; }
+      let d = h - this.hue; d -= Math.round(d); this.hue = ((this.hue + d * a(2)) % 1 + 1) % 1;
+      c.key = KEY_NAMES[this.key % 12] + (this.key < 12 ? '' : 'm');
+    }
+    c.keyHue = this.hue;
+    return impact;
+  }
+}
+const music = new MusicFeatures();
+
+class Drama {
+  constructor() {
+    this.fx = new Float32Array(12); this.flashT = -9; this.flashes = []; this.imp = 0; this.black = 0; this.tens = 0; this.lastDiv = null;
+    this.rmsF = 0; this.rmsS = 0; this.trans = null; this.switchN = 0; this.snap = false; this.grp = 0; this.hitT = -9;
+    this.lastBarRnd = null; this.rndMask = 1; this.lastK = 0; this.lastS = 0; this.fillUntil = -9; this.strobeOn = 0;
+  }
+  // Blitz anmelden: nur, wenn im letzten Fenster von 1 s noch Budget frei ist und mind. 1/(2·maxHz) seit dem letzten vergangen ist
+  flash(t) {
+    const hz = CONFIG.dramaturgy.strobeMaxHz; this.flashes = this.flashes.filter(x => t - x < 1);
+    if (this.flashes.length >= hz || t - this.flashT < 0.5 / hz) return false;
+    this.flashT = t; this.flashes.push(t); return true;
+  }
+  event(e, t, bus, params, rig) {
+    const P = k => params[PI[k]];
+    if ((e.type === 'drop' || e.type === 'impact') && P('dr.impact') > 0.001) {
+      const ok = this.flash(t); this.imp = (ok ? 1 : 0.85) * Math.max(0.4, P('dr.impact')); if (ok) this.imp = Math.max(this.imp, 0.95);
+      if (e.type === 'drop') { rig.cut(); this.black = 0; this.trans = null; }
+    }
+    if (e.type === 'fill') this.fillUntil = t + 240 / (bus.clock.bpm || 174) / 4;   // ein Beat Strobe-Achtel nach einem Fill
+    // Drop: Haupt-Snare im letzten Takt der 8-Takt-Phrase blitzt
+    if (e.type === 'snare' && bus.state === 'DROP' && bus.clock.locked && bus.clock.barIndex % 8 === 7 && P('dr.strobe') > 0.001 && this.flash(t)) this.strobeOn = 1;
+  }
+  takeSnap() { const s = this.snap; this.snap = false; return s; }
+  update(dt, t, params, bus, src, analyzer, director, cnt) {
+    const P = k => params[PI[k]], C = CONFIG.dramaturgy, ck = bus.clock, st = bus.state, bp = src.v.buildProg || 0, fx = this.fx;
+    const beat = 60 / (ck.bpm || 174);
+    // Build-Spannung
+    this.tens += ((st === 'BUILD' ? bp : 0) * P('dr.tension') - this.tens) * Math.min(1, dt * 3);
+    // Strobe-Grammatik: Build 1/Takt → 1/2 → 1/4 → 1/8 (gedeckelt durch das Budget), Drop: erster Takt auf jedem Beat, nach Fills Achtel
+    const sAmt = P('dr.strobe');
+    if (sAmt > 0.001 && ck.locked) {
+      let div = 0;
+      if (st === 'BUILD') div = bp < 0.25 ? 4 : bp < 0.5 ? 2 : bp < 0.75 ? 1 : 0.5;
+      else if (st === 'DROP') { if ((bus.t - bus.stateT) / beat < 4) div = 1; else if (t < this.fillUntil) div = 0.5; }
+      if (div) { const k = Math.floor(ck.beatPos / div); if (this.lastDiv !== null && k !== this.lastDiv && this.flash(t)) this.strobeOn = 1; this.lastDiv = k; }
+      else this.lastDiv = null;
+    }
+    const fa = t - this.flashT, fms = C.flashMs / 1000;
+    fx[0] = this.strobeOn ? sAmt * (fa < fms ? 1 : Math.exp(-(fa - fms) / 0.05)) : 0;
+    if (fa > 0.4) this.strobeOn = 0;
+    // Pre-Drop-Atempause: im Build fällt der Pegel abrupt → Blackout + Freeze (die Analyse kann es auch direkt melden: preDrop)
+    const rms = src.v.rms || 0;
+    this.rmsF += (rms - this.rmsF) * Math.min(1, dt / 0.05); this.rmsS += (rms - this.rmsS) * Math.min(1, dt / 1.5);
+    const gap = st === 'BUILD' && bp > 0.4 && this.rmsS > 1e-4 && this.rmsF < C.gapRatio * this.rmsS;
+    const want = (gap || bus.continuous.preDrop) ? P('dr.blackout') : 0;
+    this.black += (want - this.black) * Math.min(1, dt / (want > this.black ? 0.03 : 0.12));
+    fx[1] = this.black;
+    // Impact
+    this.imp *= Math.exp(-dt / C.impactSec); fx[2] = this.imp;
+    // Übergang bei Preset-Wechsel (nicht beim harten Drop-Schnitt – den deckt der Impact)
+    if (director.switchN !== this.switchN) {
+      this.switchN = director.switchN;
+      const def = director.next ? director.next.def : director.cur.def;
+      let ty = Math.round(def.base && def.base['dr.trans'] !== undefined ? def.base['dr.trans'] : PARAMS[PI['dr.trans']][3]);
+      if (ty === 5) ty = 1 + Math.floor(Math.random() * 4);
+      const dur = director.next ? director.mDur : 0;
+      if (ty > 0 && dur > 0.05 && this.imp < 0.5) { this.trans = { ty, t0: t, dur: Math.max(dur, C.transMinSec), seed: Math.random() * 100 }; this.snap = true; }
+    }
+    let tp = 1; if (this.trans) { tp = (t - this.trans.t0) / this.trans.dur; if (tp >= 1) { this.trans = null; tp = 1; } }
+    fx[3] = tp; fx[4] = this.trans ? this.trans.ty : 0; fx[5] = this.tens; fx[6] = bus.continuous.riser || 0; fx[7] = this.trans ? this.trans.seed : 0;
+    // Laser-Chase
+    const n = Math.max(1, Math.min(24, Math.round(P('lz.count')))), all = 2 ** n - 1; let mode = Math.round(P('lz.chase')), mask = all, lvl = 1;
+    if (mode === 3 && !(analyzer && analyzer.pat && analyzer.pat.bars >= 2)) mode = 1;   // ohne gelerntes Muster: Lauflicht
+    if (mode === 1) { const s8 = Math.floor(ck.beatPos * 2), i = ((s8 % n) + n) % n; mask = 2 ** i + (n - 1 - i !== i ? 2 ** (n - 1 - i) : 0); }
+    else if (mode === 2) {
+      if (cnt.kick !== this.lastK) { this.grp = 0; this.hitT = t; } if (cnt.snare !== this.lastS) { this.grp = 1; this.hitT = t; }
+      mask = 0; for (let i = this.grp; i < n; i += 2) mask += 2 ** i; lvl = 0.25 + 0.75 * Math.exp(-(t - this.hitT) / 0.25);
+    } else if (mode === 3) {   // gelerntes 16tel-Muster des Tracks: Gruppe 0 = Kick, 1 = Snare, 2 = Hats
+      const pat = analyzer.pat, sl = (4 * analyzer.down + Math.floor(ck.barPhase * 16)) % 16; mask = 0;
+      for (let i = 0; i < n; i++) { const g = i % 3, v = g === 0 ? pat.K[sl] : g === 1 ? pat.S[sl] : pat.H[sl]; if (v > (g === 2 ? 0.4 : 0.5)) mask += 2 ** i; }
+      if (mask && sl !== this.patSl) { this.patMask = mask; this.hitT = t; } this.patSl = sl;   // leere 16tel: letzter Schritt glimmt nach
+      mask = this.patMask || all; lvl = 0.3 + 0.7 * Math.exp(-(t - this.hitT) / 0.15);
+    } else if (mode === 4) {
+      if (ck.barIndex !== this.lastBarRnd) { this.lastBarRnd = ck.barIndex; let m = 0; for (let i = 0; i < n; i++) if (Math.random() < 0.5) m += 2 ** i; this.rndMask = m || 1; }
+      mask = this.rndMask;
+    }
+    this.lastK = cnt.kick; this.lastS = cnt.snare;
+    fx[8] = mask; fx[9] = lvl; fx[10] = bus.continuous.keyHue || 0; fx[11] = 0;
+    return fx;
+  }
+}
+
+const src = new Sources(), director = new Director(PRESETS, CONFIG.director), stamps = new Stamps(), rig = new CamRig(), drama = new Drama(); let lastCkRig = 0;
 let intensity = 1; try { intensity = +(localStorage.getItem('qzb.intensity') || 1) || 1; } catch (e) {}
 const setIntensity = v => { intensity = Math.max(0.25, Math.min(4, v)); $('int').value = intensity; $('intV').textContent = intensity.toFixed(2); try { localStorage.setItem('qzb.intensity', intensity); } catch (e) {} };
 const hist = new Float32Array(256); let histPos = 0, histMean = 0, rndCount = 0;
 // Audio-Verlauf für die Generatoren: 256 Spalten × 8 Zeilen (Bänder + Event-Hüllkurven/Bass-LFO), 30 Spalten/s
 // Snare-Flash: Stärke und Abklingzeit (live anpassbar)
 const SNARE_FLASH = { lift: 1.3, expo: 0.8, decay: 0.09 };
+
 let snFlashOn = (() => { try { return localStorage.getItem('qzb.snflash') === '1'; } catch (e) { return false; } })();
 let centerOn = (() => { try { return localStorage.getItem('qzb.center') === '1'; } catch (e) { return false; } })(), centerMix = centerOn ? 1 : 0;
 const histTex = new Uint8Array(256 * 8 * 4); let histHead = 0, histAcc = 0; const evCount = { kick: 0, snare: 0, hat: 0 };
@@ -3603,8 +4831,20 @@ async function initGPU() {
 }
 const gpuReady = initGPU();
 
+// Adaptive Auflösung (P2.10): dynScale multipliziert renderScale, geregelt in adapt() nach GPU- bzw. Frame-Zeit
+let dynScale = 1, adaptT = 0, frameMs = 16.7;
+function adapt(dt) {
+  const A = CONFIG.engine.adaptive; frameMs += (dt * 1000 - frameMs) * 0.05;
+  if (!A || !A.on || !renderer) return;
+  adaptT += dt; if (adaptT < A.holdSec) return; adaptT = 0;
+  const g = renderer.timing(), ms = g ? g.total : frameMs;   // ohne timestamp-query: CPU-Frame-Zeit (vsync-begrenzt, also nur «zu langsam» erkennbar)
+  let ns = dynScale;
+  if (ms > A.targetMs * 1.1 && dynScale > A.min) ns = Math.max(A.min, dynScale - A.step);
+  else if (ms < A.targetMs * (g ? 0.6 : 0.8) && dynScale < A.max) ns = Math.min(A.max, dynScale + A.step);
+  if (ns !== dynScale) { dynScale = +ns.toFixed(2); resize(); if (renderer.resetTiming) renderer.resetTiming(); }
+}
 function resize() {
-  const dpr = Math.min(window.devicePixelRatio || 1, CONFIG.maxDpr) * CONFIG.engine.renderScale;
+  const dpr = Math.min(window.devicePixelRatio || 1, CONFIG.maxDpr) * CONFIG.engine.renderScale * dynScale;
   if (renderer) renderer.resize(innerWidth * dpr, innerHeight * dpr);
   overlay.resize(innerWidth, innerHeight, window.devicePixelRatio || 1);
 }
@@ -3712,6 +4952,7 @@ function loop(ts) {
   const now = ac.currentTime - visDelay;
   analyzer.getBus(now, bus);
   spec = spectral(); Object.assign(bus.continuous, spec);
+  const imp = music.update(spectral.buf, ac.sampleRate, fft.fftSize, dt, bus, now, spec); if (imp) pending.push(imp);
   pending.push(...analyzer.events); analyzer.events.length = 0;
   const due = [], keep = [];
   for (const e of pending) (e.t <= now ? due : keep).push(e);
@@ -3721,6 +4962,7 @@ function loop(ts) {
   for (const e of due) { src.event(e); director.event(e, bus); stamps.spawn(e, director.active, bus, src, CONFIG.director); overlay.add(e, analyzer); }
   director.stateKick(bus);
   const params = director.update(src, dt);
+  for (const e of due) drama.event(e, now, bus, params, rig);
   // Mitte-Schalter: Bildfokus weich auf die Bildmitte ziehen (alle Systeme folgen ly.x/ly.y)
   centerMix += ((centerOn ? 1 : 0) - centerMix) * Math.min(1, dt * 4);
   if (centerMix > 0.001) { params[PI['ly.x']] *= 1 - centerMix; params[PI['ly.y']] *= 1 - centerMix; }
@@ -3742,13 +4984,18 @@ function loop(ts) {
     histTex[o] = u8(src.env('kick', now)); histTex[o + 1] = u8(src.env('snare', now)); histTex[o + 2] = u8(src.env('hat', now)); histTex[o + 3] = u8(src.v.bassLfo ?? 0.5);
   }
   const ck = bus.clock, since = k => src.last[k] !== undefined ? Math.max(0, now - src.last[k]) : 9;
-  if (renderer) renderer.frame(params, now, dt, hist, stamps.buf, { intensity, bassPitch: src.v.bassPitch ?? 0.5, bassLfoBi: src.v.bassLfoBi || 0,
+  rig.aspect = renderer ? renderer.w / renderer.h : 16 / 9;
+  const camOut = rig.update(params, dt, ck, src.env('kick', now), evCount.kick !== lastCkRig, src.v.bassPitch ?? 0.5); lastCkRig = evCount.kick;
+  if (renderer && renderer.resizeN !== drama.resizeN) { drama.resizeN = renderer.resizeN; drama.trans = null; drama.snap = false; }   // Auflösung gewechselt (adaptiv/Fenster): Übergang abbrechen
+  const fxOut = drama.update(dt, now, params, bus, src, analyzer, director, evCount);
+  if (renderer) renderer.frame(params, now, dt, hist, stamps.buf, { fx: fxOut, snap: drama.takeSnap(), intensity, bassPitch: src.v.bassPitch ?? 0.5, bassLfoBi: src.v.bassLfoBi || 0,
     beat: ck.beatPos, bar: ck.barIndex + ck.barPhase, rph: ck.barPhase, bdur: 240 / (ck.bpm || 174), lfo: src.v.bassLfo ?? 0.5,
     ek: src.env('kick', now), es: src.env('snare', now), eh: src.env('hat', now), ck: evCount.kick, cs: evCount.snare, ch: evCount.hat,
-    tk: since('kick'), ts: since('snare'), head: histHead - 1 + histAcc, histTex,
+    tk: since('kick'), ts: since('snare'), head: histHead - 1 + histAcc, histTex, cam: camOut,
     wave: params[PI['wv.amount']] > 0.001 ? captureWave(params[PI['wv.zoom']], Math.round(params[PI['wv.mode']]) !== 1) : null });
+  adapt(dt);
   const lat = (srcKind === 'LIVE' ? (ac.baseLatency || 0) : outLat) * 1000 + CONFIG.batchBlocks * CONFIG.blockSize / ac.sampleRate * 1000;
-  overlay.draw({ bus, an: analyzer, fps, src: srcKind, engine: renderer ? engine : engine + '/noGPU', lat, spec, dir: director, srcObj: src, intensity });
+  overlay.draw({ bus, an: analyzer, fps, gpu: renderer && renderer.timing(), scale: dynScale * CONFIG.engine.renderScale, src: srcKind, engine: renderer ? engine : engine + '/noGPU', lat, spec, dir: director, srcObj: src, intensity });
 }
 
 // Bedienung
@@ -3765,7 +5012,13 @@ const toSrc = () => { stopSource(); startEl.classList.remove('hidden'); hud.clas
 $('hDbg').onclick = () => overlay.visible = !overlay.visible;
 const bpmNow = () => (analyzer ? analyzer.bpm : 174);
 let manIdx = 0;
-const selectPreset = d => { manIdx = (manIdx + d + PRESETS.length) % PRESETS.length; director.auto = false; director.select(PRESETS[manIdx], bpmNow()); };
+// ←/→ und 1–9 blättern in der aktuellen Stilfamilie (HUD «Stil» / G); alle Presets: Editor-Menü
+const famList = () => { const L = PRESETS.filter(p => (p.family || 'grime') === director.family); return L.length ? L : PRESETS; };
+const selectPreset = d => {
+  const L = famList(), cur = L.indexOf(director.next ? director.next.def : director.cur.def);   // Ziel des laufenden Morphs zählt
+  manIdx = d === 0 ? Math.max(0, Math.min(L.length - 1, manIdx)) : ((cur < 0 ? (d > 0 ? -1 : 0) : cur) + d + L.length) % L.length;
+  director.auto = false; director.select(L[manIdx], bpmNow()); toast(`${director.family} ${manIdx + 1}/${L.length}: ${L[manIdx].name}`);
+};
 const toastEl = $('toast'); let toastT = 0;
 const toast = t => { toastEl.textContent = t; toastEl.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('on'), 2600); };
 const edCtx = { director, src, renderer: () => renderer, bpm: () => bpmNow(), toast, randomize: () => randomize(), mutate: () => mutate(), check: () => renderer ? renderer.probe(QUALITY.probeTimeoutMs).then(() => new Promise(r => setTimeout(r, 300))).then(() => renderer.probe(QUALITY.probeTimeoutMs)) : Promise.resolve(null) };
@@ -3790,6 +5043,15 @@ try { setAccent(+(localStorage.getItem('qzb.accent') ?? 1)); } catch (e) { setAc
 $('acc').oninput = e => setAccent(+e.target.value);
 const help = () => $('help').classList.toggle('hidden');
 $('hHelp').onclick = help; $('helpClose').onclick = help;
+// Stilfamilie von Hand: Auto → grime → neon → chrome → organic → stage → Auto (im Browser gespeichert)
+const famLabel = () => { const f = CONFIG.director.family; $('hFam').textContent = 'Stil: ' + (f || 'Auto'); $('hFam').classList.toggle('primary', !!f); };
+const cycleFamily = () => {
+  const F = [null, ...director.families], cur = F.indexOf(CONFIG.director.family || null), f = F[(cur + 1) % F.length];
+  director.setFamily(f, bpmNow()); try { localStorage.setItem('qzb.family', f || ''); } catch (e) {}
+  famLabel(); toast(f ? `Stilfamilie fest: ${f}` : `Stilfamilie: Auto (wechselt alle ${CONFIG.director.familyDrops} Drops), gerade ${director.family}`);
+};
+try { const f = localStorage.getItem('qzb.family'); if (f && director.families.includes(f)) director.setFamily(f, 174); } catch (e) {}
+$('hFam').onclick = cycleFamily; famLabel();
 const toggleCenter = () => { centerOn = !centerOn; try { localStorage.setItem('qzb.center', centerOn ? '1' : '0'); } catch (e) {} $('hCtr').classList.toggle('primary', centerOn); toast(centerOn ? 'Bildfokus: Mitte' : 'Bildfokus: wie im Preset'); };
 $('hCtr').onclick = toggleCenter; $('hCtr').classList.toggle('primary', centerOn);
 const toggleSnFlash = () => { snFlashOn = !snFlashOn; try { localStorage.setItem('qzb.snflash', snFlashOn ? '1' : '0'); } catch (e) {} $('hSnf').classList.toggle('primary', snFlashOn); toast(snFlashOn ? 'Snare-Flash an' : 'Snare-Flash aus'); };
@@ -3819,11 +5081,12 @@ addEventListener('keydown', e => {
   else if (k === '+' || k === '=') setIntensity(intensity + 0.1);
   else if (k === 'arrowright') selectPreset(1);
   else if (k === 'a') toggleAuto();
+  else if (k === 'g') cycleFamily();
   else if (k === 'x') randomize();
   else if (k === 'm') mutate();
   else if (k === 's') favorite();
   else if (k === 'e' && startEl.classList.contains('hidden')) toggleEditor();
-  else if (k >= '1' && k <= '9') { manIdx = +k - 1 - 1; selectPreset(1); }
+  else if (k >= '1' && k <= '9') { manIdx = +k - 1; selectPreset(0); }
 });
 let idleT = 0;
 function poke() { hud.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => hud.classList.add('idle'), 3000); }
@@ -3831,7 +5094,7 @@ addEventListener('pointermove', poke); addEventListener('pointerdown', poke);
 resize();
 // Debug-Zugriff in der Konsole: QZB.analyzer, QZB.renderer.u, QZB.bus …
 window.__PI = PI;
-window.QZB = { get analyzer() { return analyzer; }, get renderer() { return renderer; }, get bus() { return bus; }, src, director, overlay, CONFIG, PRESETS, randomPreset, editor, mutatePreset, checkedRandom: tag => checkedRandom(edCtx, tag), QUALITY };
+window.QZB = { get analyzer() { return analyzer; }, get renderer() { return renderer; }, get bus() { return bus; }, src, director, overlay, drama, rig, CONFIG, PRESETS, randomPreset, editor, mutatePreset, checkedRandom: tag => checkedRandom(edCtx, tag), QUALITY };
 }
 </script>
 </body>

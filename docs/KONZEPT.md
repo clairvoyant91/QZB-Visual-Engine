@@ -153,6 +153,17 @@ Offen: Shrike (Breaks) im Mix: die 1 meist um 2 Beats anders als im Einzellauf �
 - Bewusster Tausch: weniger, aber fast immer richtige Vorhersagen; nicht vorhergesagte Treffer kommen über die Erkennung (~12–20 ms Latenz).
 - Snare-Flash-Schalter (HUD, Taste B, `SNARE_FLASH` oben im App-Code): jede Haupt-Snare hebt das Bild in die hellen Farben der Preset-Palette.
 
+### 2.8g Musik-Merkmale, Drum-Präsenz, Hat-Lock (seit Phase 2.15)
+- **Drum-Präsenz-Gate** (`classify.noDrums`): ausserhalb des Drops und ohne Hat/Snare in den letzten 2 Takten braucht ein Kick ≥ −8 dB relativen Pegel und 6 dB mehr Click als sonst, sonst wird er zum `bass`-Event. Ziel: Kick-Fehltreffer in drumlosen Teilen (DtD Precision 51 %). unklar: Wirkung auf echte Tracks – die synthetische Suite hat keine solchen Fehltreffer (Kick-P im Liquid-Szenario vorher wie nachher 96 %); mit `docs/EVAL.md` an DtD nachmessen.
+- **Hat-Lock** (`tempo.hatLock`): solange weniger als `phase.minDrums` Kick/Snare im Fenster liegen, darf ein klarer Hat-Puls (≥ 14 Hats, Stärke ≥ 0.25, 168–180 BPM) das Raster setzen. Einschätzung: Phase kann bei 8tel-Hats um ½ Beat daneben liegen, bis Drums kommen; dann korrigiert der Kamm per Grid-Jump. Ungetestet an echten gefilterten Intros.
+- **Musik-Merkmale** (`MusicFeatures`, Hauptthread, aus dem `AnalyserNode`-Spektrum, Konstanten `CONFIG.music`) – reine Darstellungsmerkmale, das Raster bleibt unberührt:
+  - `riser`: anhaltender Anstieg von Spektral-Centroid und Hochton-Energie (Ableitung der 1-s-Glättung, über 2.5 s gemittelt). Testsignal: Build ≈ 1.0, Drop meist < 0.3.
+  - `impact` (Event): Flux > 4 × 2-s-Mittel **und** > 2 × stärkste Spitze der letzten Sekunden, mit Höhen und Sub, frühestens alle 4 s. Im laufenden Drop dadurch selten.
+  - `keyHue`: Tonart per Krumhansl-Profil aus 12-Ton-Chroma (80 Hz–2 kHz, 8 s gemittelt), Wechsel nach 4 Bestätigungen; Moll → parallele Dur-Tonart, dann Position im Quintenzirkel 0…1. `co.keyHue` dreht damit den Farbton des Farb-Wegs. unklar: Treffsicherheit bei Reese-lastigen Tracks.
+  - `bassBright`: Anteil 150–600 Hz am Bass (Obertöne/Filteröffnung), 0 ohne Bass.
+  - `preDrop`: im Build fällt der Gesamtpegel um ≥ 6 dB, nachdem ein Riser lief → Blackout/Freeze (siehe 3.1d).
+- **Abweichung vom Konzept (bewusst):** wie die Wellenform (3.1c) kommen diese Merkmale aus dem Hauptthread statt aus dem Worklet. Sie landen aber in `bus.continuous` und sind damit Teil des Busses. Vorschlag: in Phase 3 ins Worklet/den Wrapper verlegen.
+
 ### 2.8 Feature-Bus (einzige Schnittstelle zwischen Analyse und Rendering)
 
 ```text
@@ -208,8 +219,21 @@ Feedback rückt in die zweite Reihe. Neu ist ein **Generator-Pass**, der in die 
 - **Mitte-Schalter** (HUD «Mitte», Taste C): zieht `ly.x/ly.y` weich auf 0 → alle Systeme mittig; global, im Browser gespeichert.
 - 20 neue Presets (insgesamt 43): Wellenform (Phosphor, Goniometer, Halo Scope, Coil, Seismic Strings), Systeme 10–19 (Interference, Harp, Night Chart, Sunflower, Brutalist, Discharge, Acid Rain, Pool, Pulse Frames, Transmission), Kombinationen (Blinds, Shattered Sonar, Cut Culture, Woven, Orbit Dust). Zufall: 30 % Mischmodus, 18 % Wellenform.
 
+### 3.1d Render-Fundament, 3D, Simulationen, Dramaturgie (seit Phase 2.10–2.14)
+Umsetzung des Verbesserungsplans (Dez 2026). Alte Version gesichert unter `prototypes/archive/phase2.9.html`.
+- **Farbe statt nur Gradient-Map (2.10):** jede Ebene hat eine Farbe (`*.tint` = Position in der Palette, Luminanz-normiert) und einen Trocken-Anteil (`*.dry`, am Feedback vorbei in eine zweite Textur). `co.mono` mischt zwischen altem Weg (Luminanz → Gradient-Map, Standard 1 = alter Look) und Farb-Weg (Farbton aus den Ebenen, Helligkeit exakt wie die Gradient-Map; Lichter laufen weich in Weiss). `co.sat`. 8 neue Paletten (16 total): Neon Noir, Chrome, Sulfur, Infra, Ocean, Toxic, Laser, Dusk.
+- **Bloom als Mip-Kette** (6 Stufen, 13-Tap-Down mit weicher Schwelle + Karis-Mittel, Tent-Up), **IGN-Dither** gegen Banding (nur auf Bildinhalt), **GPU-Zeitmessung** pro Pass (timestamp-query, Overlay-Zeile «GPU»), **adaptive Auflösung** (`CONFIG.engine.adaptive`, Ziel 14 ms, `#noadapt` = aus).
+- Korrektur zum Plan: fwidth-AA war unnötig (Generatoren glätten schon pixelgenau); Generatoren als eigene Pipelines und DOF/Motion-Blur sind **nicht** umgesetzt (zurückgestellt).
+- **3D-Kern (2.11):** Kamera-Rig (`cm.*`: Orbit/Flug/Kran, Schnitt alle n Takte auf der 1, Ruck bei Kick, Dolly über die Phrase), Instanz-Renderer mit Tiefenpuffer + MSAA 4× (`w3.*`): 0 Skyline, 1 LED-Wand (zeigt das 2D-Bild, `w3.hide2d`), 2 Monolith-Halle, 3 Voxel-Feld, 4 Attraktor (131k Sprites, Aizawa/Lorenz). Raymarcher mit Licht (`sd.lit`: weicher Schatten, AO, Glanz, Chrom-Spiegelung des Feedback-Bilds), Szenen 6 Halle, 7 Chrom.
+- **Simulationen (2.12, `sm.*`):** 0 Fluid (Stable Fluids 320×180, Vortizität, Kick = radialer Stoss am Fokus, Snare = Wirbel, Bass-LFO-Rührer), 1 Physarum (262k Agenten, Sensorwinkel atmet mit dem Bass-LFO, Kick reisst das Netz auf), 2 Rauch (Fluid mit Auftrieb, Quelle unter dem Fokus, Kick pufft). Partikel: gestreckte Spuren (`pt.streak`, `pt.psize`) und Mitreissen im Fluid (`pt.fluid`). **Pixel-Sort** im Feedback (`fb.sort`, `fb.sortThr`, Richtung `fb.smearAng` + 90°).
+- **Laser / Licht-Rig (2.13, `lz.*`):** analytische Strahlen im Dunst (Rauschfeld), Typen Fächer, Kreuz-Scanner, Lichtvorhang, Lampen-Rig; Chases: alle, Lauflicht (8tel), Kick/Snare-Hälften, **gelerntes 16tel-Muster** des Tracks (Kick/Snare/Hat-Gruppen), Zufall pro Takt.
+- **Dramaturgie (2.13, `dr.*`, `CONFIG.dramaturgy`):** Strobe-Grammatik (Build: 1/Takt → ½ → ¼ → ⅛ mit dem Build-Fortschritt; Drop: erster Takt auf jedem Beat, Snare im letzten Takt der 8er-Phrase, Achtel nach Fills) mit **Fotosensibilitäts-Budget** `strobeMaxHz` = 3 Blitze/s (WCAG 2.3.1) für Strobe und Impact zusammen. **Impact** beim Drop/`impact`: ein Negativ-Frame, Feedback gelöscht, Kamera-Schnitt, heisser Abklang. **Build-Spannung**: Zittern, Farbsaum, Vignette, Entsättigung. **Blackout/Freeze** vor dem Drop (Pegel-Lücke im Build oder `preDrop`). **Übergänge** bei Preset-Wechsel (`dr.trans`): Luma-Wipe, Iris ab Fokus, Datamosh, Auflösung, Zufall; das alte Bild ist ein Standbild der ganzen Szene und wird im Composite nach Maske durch die neue ersetzt (seit 2.15b).
+- **Stilfamilien (2.14):** Presets tragen `family` (ohne = `grime`). Der Director wählt innerhalb der aktuellen Familie und wechselt nach `director.familyDrops` Drops (Standard 2 ≈ ein Track) oder bei einem Grid-Reset (neuer Track im Mix). `director.family` fest setzen = keine Wechsel (z. B. `'grime'` für den alten Charakter). Von Hand: HUD-Knopf «Stil» bzw. Taste G schaltet Auto → grime → neon → chrome → organic → stage (fest, im Browser gespeichert) und springt sofort in ein Drop-Preset der Familie. 16 neue Presets: neon (Neon Rain, Ion Scanner, Caustic Glass), chrome (Chrome Hall, Mercury, Night City, Voxel Sea, Monolith Hall), organic (Ink, Mycel, Ember Smoke, Strange Attractor), stage (Light Rig, Laser Curtain, LED Wall), grime (Sort Wall). 59 total. Der Zufall nimmt Laser (20 %) und Simulation/3D-Welt (je 10 %) dazu.
+- **Kontaktbogen** `tools/contact-sheet.mjs`: rendert Presets × Zustände headless (SwiftShader) mit Luma/Deckung/Clipping und GPU-Zeit → `sheet.png`. `--lite` für schwere Presets, `--set k=v` für Overrides.
+- unklar: fps aller neuen Systeme auf echter GPU (SwiftShader-Zeiten sind nicht aussagekräftig). Einschätzung teuerste Pässe: Fluid (20 Jacobi-Schritte), Physarum (262k Agenten), 3D-Welt, beleuchteter Raymarcher (Schatten 18 Schritte).
+
 ### 3.2 Parameter-Schema
-~57 Parameter (`PARAMS` in `prototypes/phase2.html`): `[id, min, max, default, Randomizer-Bereich, diskret]`. Reihenfolge = GPU-Uniform-Index; die WGSL-Konstanten werden daraus generiert. Basis für Editor (UI automatisch aus dem Schema) und Randomizer.
+185 Parameter seit 2.15, vorher ~57 (`PARAMS` in `prototypes/phase2.html`): `[id, min, max, default, Randomizer-Bereich, diskret]`. Reihenfolge = GPU-Uniform-Index; die WGSL-Konstanten werden daraus generiert. Basis für Editor (UI automatisch aus dem Schema) und Randomizer.
 
 ## 4. Modulations-Matrix, Presets, Director (seit Phase 2)
 
@@ -239,6 +263,7 @@ Jedes Drop-Preset kann `calm` (Breakdown-Look) und `build` (Ziel am Build-Ende) 
 - Breakdown/Build: Modus `calm` (Standard) = Preset bleibt und nutzt seinen calm-/build-Block; Modus `switch` oder Preset ohne Block → eigenes Breakdown- (8 Beats) bzw. Build-Preset (4 Beats).
 - Morph = Interpolation der fertig modulierten Parameter beider Presets (Smoothstep), diskrete Parameter wechseln bei 50 %. Das Feedback-Feld läuft durch → Übergänge wie bei MilkDrop.
 - Manuell: ←/→, 1–8, A (Director an/aus).
+- Seit 2.13/2.14: Auswahl innerhalb der **Stilfamilie** (`family`, Wechsel nach `familyDrops` Drops oder bei Grid-Reset), Bild-**Übergang** (`dr.trans`) zusätzlich zum Parameter-Morph, harter Drop-Schnitt mit **Impact**. Neue Parameter erscheinen im Editor automatisch (Gruppen «Laser / Licht-Rig», «Dramaturgie», «3D-Welt», «Kamera», «Simulation»).
 
 ### 4.4 Randomizer (erste Version)
 Basiswerte aus den Randomizer-Bereichen des Schemas (35 % bleiben Default), mindestens ein Generator dominant, 3–8 Routen aus einem kuratierten Pool musikalisch sinnvoller Paarungen; ruhige Zustände ohne harte Hit-Routen.
@@ -272,6 +297,7 @@ Basiswerte aus den Randomizer-Bereichen des Schemas (35 % bleiben Default), mind
 | **1** ✅ | Analyse robust: Kick/Snare-Klassifikation, Phrasen, Halftime; Evaluation gegen MIDI-Ground-Truth | Messbare Erkennungsqualität |
 | **2** ✅ Kern | Render-Engine: Feedback, Partikel, SDF, Bass-Ribbon, Post; Modulations-Matrix; Preset-Format; Director; Randomizer v1 (Typo gestrichen) | Erste Show-taugliche Szenen |
 | **2.5** ✅ | Editor (Farben, Presets, Routen – UI aus dem Schema), Randomizer mit Qualitäts-Check und Favoriten, Preset-Speicher | Eigene Presets ohne Code |
+| **2.10–2.15** ✅ | Verbesserungsplan: Farbe/HDR, Bloom-Kette, 3D-Welten + Kamera, Licht im Raymarcher, Fluid/Physarum/Rauch, Laser, Dramaturgie, Stilfamilien, Musik-Merkmale | Spürbar mehr Bildwelten |
 | **3** | Desktop-Wrapper: Spout/NDI, OSC, MIDI, Link | Resolume-Integration |
 | **4** | Director, Preset-Bibliothek, Show-UI | Live-Einsatz |
 | **5** | Optional: ML-Klassifikator, nativer Port (Rust/wgpu) | Performance / Robustheit |
@@ -285,12 +311,18 @@ Basiswerte aus den Randomizer-Bereichen des Schemas (35 % bleiben Default), mind
 - **WebGPU-Feature-Support** im gewählten Wrapper → vor Phase 3 prüfen.
 - **Pegel im Club** (Limiter, Kompression am Master) → AGC und relative statt absolute Schwellen.
 - **Hardware:** dedizierte GPU (RTX-Klasse) für 4K / Multi-Layer-Output.
+- **Fotosensibilität:** Strobe + Impact teilen sich max. 3 Blitze/s (`CONFIG.dramaturgy.strobeMaxHz`). Nicht höher stellen, wenn Publikum dabei ist.
+- **Performance der neuen Systeme (2.10–2.14)** auf Mittelklasse-GPU ungemessen → Overlay «GPU» zeigt die teuersten Pässe; Stellschrauben in `CONFIG.engine` (fluidIter, agents, sprites, bloomLevels).
 
 ---
 
 ## 8. Status-Log
 
 - 25.11.2026 – Konzept erstellt.
+- 17.12.2026 – **2.16**: Info-Fenster neu (5 Entwürfe in `prototypes/design/overlay-varianten.html`, Thomas wählte «Spalte»). Statt drei Panels (links Status, rechts Bänder, unten Zeitleiste) eine Spalte rechts über die ganze Höhe (bei offenem Editor links): Kopf (Quelle/fps/GPU), Tempo/Takt/Beat/Phrase, Zustand als breites Band (DROP rot gefüllt, BUILD mit Fortschritt, BREAKDOWN umrandet, neuer Zustand leuchtet 4 Beats nach), Werte, 16tel-Muster, fallende Live-Spuren Kick · Snare · Sub · Bass (Vorhersage über der Jetzt-Linie, Erkanntes darunter, Marker DROP/BREAKDOWN/BUILD als Balken), Bänder, Visual. Keine Hats-Spur mehr (Wunsch Thomas). Parameter in `CONFIG.overlay`. Analyse unverändert (Harness identisch).
+- 17.12.2026 – **2.15c**: Bild wurde auf Thomas' Windows-Rechner von der Mitte aus schwarz. Einschätzung Ursache: `atan2(0, 0)` (Kaleidoskop-Winkel im Warp, Tunnel-SDF, zwei Generatoren) ist auf manchen GPUs NaN; seit der adaptiven Auflösung (2.10) gibt es ungerade Texturgrössen, dann liegt ein Pixel genau auf dem Bildfokus → NaN im Feedback, Zoom/Blur verteilen es übers ganze Bild. Fix: `atan2s`, Auflösung auf Vielfache von 4, NaN/Inf-Filter (`fin3`) auf Feedback, Szene, Composite und Simulationen, Partikel/Agenten mit ungültigem Zustand neu setzen, Fluid-Tempo begrenzt.
+- 17.12.2026 – **2.15b** (Bugfixes nach Test von Thomas auf Windows): Übergänge nutzten als Standbild nur das Feedback; bei Presets mit trockenen Ebenen (3D, beleuchtetes SDF, Laser) war es schwarz und überdeckte als Blöcke/Iris das neue Bild. Jetzt Standbild der ganzen Szene, Übergang im Composite statt im Feedback, Abbruch bei Auflösungswechsel. ←/→ und 1–9 blättern in der aktiven Stilfamilie; Anzeige «[familie]» = Familie des laufenden Presets.
+- 16.12.2026 – **Phase 2.10–2.15** (Verbesserungsplan, Stufen 1–5; Stufe 6 = Phase 3 offen): Farb-Weg + Trocken-Ebene, 16 Paletten, Bloom-Mipkette, Dither, GPU-Timing, adaptive Auflösung; Kamera-Rig, 3D-Welten mit MSAA, Raymarcher mit Licht; Fluid, Physarum, Rauch, Partikel-Spuren, Pixel-Sort; Laser/Licht-Rig, Strobe-Grammatik mit 3-Hz-Budget, Impact, Blackout, Übergänge, Stilfamilien; Drum-Präsenz-Gate, Hat-Lock, Riser/Impact/Tonart/Bass-Helligkeit (3.1d, 2.8g). 16 neue Presets (59). Kontaktbogen-Tool. Synthetische Analyse-Suite unverändert. unklar: fps auf echter GPU, Wirkung von Gate/Hat-Lock auf echte Tracks.
 - 07.12.2026 – **Phase 2.9**: Vorhersage v2 nach DnB-Mustern (2.8f), Hat-Vorhersage entfernt, Overlay nur Kick/Snare, Snare-Flash-Schalter. DtD: Vorhersage Kick 96 %, Snare 98 % richtig.
 - 26.11.2026 – **Phase 2.8**: 10 weitere Generator-Systeme (3.1c), Mischmodi zwischen den Slots, Wellenform-Renderer (Abweichung vom Bus dokumentiert), Mitte-Schalter, 20 neue Presets (43 total). Analyse unverändert.
 - 26.11.2026 – **Phase 2.7**: Generator-Layer mit 10 Bildsystemen aus dem Audio-Verlauf (3.1b), Datamosh/Smear, 2 SDF-Szenen, Attraktor-Partikel, 12 neue Presets, weniger Kaleidoskop; Raster-Wächter (2.8e) für Schnitte/Tempo-/Phasensprünge, Testszenarien `cut`/`cut2`, Mix ohne Beatmatching. Synthetische Suite und DtD unverändert gut.
