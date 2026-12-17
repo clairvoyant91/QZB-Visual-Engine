@@ -126,7 +126,7 @@ button.primary{border-color:var(--acc)}
   <p><b>Panel rechts</b> – Pegel pro Analyseband relativ zum laufenden Maximum. Bass-Bewegung = harmonische Energie 400–1600 Hz (Drums herausgerechnet), Bass-LFO = daraus abgeleitete Modulation im Raster.</p>
   <p><b>Zeitleiste</b> – letzte 2 Takte. Volle Striche = erkannt, hohle = vorhergesagt. BASS: graue Striche = Bass-Stabs, rote Marken mit Note = Notenwechsel. MIDS: harmonische Einsätze (Stabs, Chords, Vocals).</p>
   <h2>Tasten</h2>
-  <p>← → / 1–9 Preset · A Director · X Zufalls-Preset (geprüft) · M Mutieren · S Favorit speichern · E Editor · − / + Intensity · D Overlay · H Hilfe · T Tap · R Downbeat · [ ] Phase · F Vollbild · G Stilfamilie (Auto/fest) · C Bildfokus Mitte an/aus · B Snare-Flash an/aus · Esc Quelle</p>
+  <p>← → / 1–9 Preset (innerhalb der Stilfamilie) · A Director · X Zufalls-Preset (geprüft) · M Mutieren · S Favorit speichern · E Editor · − / + Intensity · D Overlay · H Hilfe · T Tap · R Downbeat · [ ] Phase · F Vollbild · G Stilfamilie (Auto/fest) · C Bildfokus Mitte an/aus · B Snare-Flash an/aus · Esc Quelle</p>
   <h2>Editor, Speicher, Zufall</h2>
   <p><b>Editor (E)</b> – alle Parameter des aktiven Presets nach Gruppen. Tabs <b>Drop / Breakdown / Build</b>: im Breakdown- und Build-Tab überschreiben nur geänderte Regler (rot, ●) den Drop-Wert. «Zustand vorschauen» erzwingt den Look des Tabs, auch wenn der Track gerade im Drop ist. Doppelklick auf einen Reglernamen setzt ihn zurück. Dazu Modulationen (Quelle → Ziel, Betrag, Kurve, nur in Zustand, Abklingzeit), Stempel pro Event, Paletten-Farben (global) und Akzent pro Preset.</p>
   <p><b>Speicher</b> – eigene Presets liegen im Browser-Speicher dieses Browsers (localStorage). Eingebaute Presets werden beim Speichern als eigene Kopie abgelegt. Sichern/Übertragen über «JSON kopieren» und «JSON importieren». «Director nutzt» wählt die Bank: alle, nur eigene oder nur Favoriten.</p>
@@ -2352,7 +2352,7 @@ class Director {
     return this.out;
   }
   get active() { return (this.next && this.m > 0.5 ? this.next : this.cur).def; }
-  get name() { return `[${this.family}] ` + this.cur.def.name + (this.next ? ` → ${this.next.def.name} ${Math.round(this.m * 100)}%` : ''); }
+  get name() { return `[${this.cur.def.family || 'grime'}] ` + this.cur.def.name + (this.next ? ` → ${this.next.def.name} ${Math.round(this.m * 100)}%` : ''); }
 }
 
 // ============================================================
@@ -2724,7 +2724,6 @@ const WGSL_WARP = `${BIND_SP}
 @group(0) @binding(4) var inj: texture_2d<f32>;
 @group(0) @binding(5) var sdf: texture_2d<f32>;
 @group(0) @binding(6) var scene3: texture_2d<f32>;
-@group(0) @binding(7) var old: texture_2d<f32>;    // P2.13: Standbild des alten Presets für Übergänge
 fn toP(uv: vec2f) -> vec2f { return vec2f((uv.x * 2.0 - 1.0) * sys.aspect, 1.0 - uv.y * 2.0); }
 fn toUV(p: vec2f) -> vec2f { return vec2f((p.x / sys.aspect + 1.0) * 0.5, (1.0 - p.y) * 0.5); }
 fn ops(p: vec2f, uvy: f32) -> vec2f {
@@ -2784,20 +2783,6 @@ fn ops(p: vec2f, uvy: f32) -> vec2f {
   col = mix(max(col * pv(FB_DECAY) * edge - vec3f(0.0025), vec3f(0.0)), textureSample(prev, samp, in.uv).rgb, fz);
   col += (textureSample(inj, samp, in.uv).rgb + textureSample(sdf, samp, in.uv).rgb * (1.0 - sys.tint[3].w) + textureSample(scene3, samp, in.uv).rgb * (1.0 - sys.tint[7].w)) * (1.0 - fz);
   col *= 1.0 - step(0.93, sys.fx.z);   // Impact: der erste Frame löscht das Feedback, die neue Szene startet sauber
-  // Übergang (P2.13): altes Standbild weicht der neuen Szene nach Maske; was übrig bleibt, verglüht im Feedback
-  let tp = sys.fx.w;
-  if (tp < 0.999) {
-    let tt = u32(round(sys.fx2.x)); let sd = sys.fx2.w; var ouv = in.uv;
-    let bs2 = vec2f(28.0) / sys.res; let bb = floor(in.uv / bs2);
-    if (tt == 3u) { ouv += (hash22(bb + vec2f(sd)) - 0.5) * bs2 * 8.0 * tp * tp; }
-    let oc = textureSampleLevel(old, samp, ouv, 0.0).rgb;
-    var m = tp;
-    if (tt == 1u) { let L = clamp(dot(oc, vec3f(0.3333)), 0.0, 1.0) * 0.9; m = smoothstep(L, L + 0.1, tp * 1.1); }          // Luma-Wipe: Dunkles zuerst
-    else if (tt == 2u) { let r = length(toP(in.uv) - f); let Rr = tp * (sys.aspect + 1.3); m = 1.0 - smoothstep(Rr - 0.15, Rr, r); }   // Iris ab Bildfokus
-    else if (tt == 3u) { m = step(hash21(bb * 1.37 + vec2f(sd * 3.0)), tp * 1.05); }                                   // Datamosh: Blöcke rutschen, fallen
-    else if (tt == 4u) { let nz = fbm(in.uv * vec2f(sys.aspect, 1.0) * 5.0 + vec2f(sd)); m = smoothstep(nz - 0.04, nz + 0.04, tp * 1.2 - 0.1); }   // Auflösung
-    col = mix(oc, col, clamp(m, 0.0, 1.0));
-  }
   col = col / (1.0 + col * 0.06);   // weiche Begrenzung: Feedback läuft nicht in Weiss
   return vec4f(col, 1.0);
 }`;
@@ -2816,6 +2801,8 @@ fn thr(c: vec3f) -> vec3f {
   let br = max(c.r, max(c.g, c.b)); var rq = clamp(br - t + k, 0.0, 2.0 * k); rq = rq * rq / (4.0 * k + 1e-5);
   return c * max(rq, br - t) / max(br, 1e-5);
 }
+// P2.15b: Standbild für Übergänge = ganze Szene, wie sie ins Composite geht (vorher nur das Feedback → bei trockenen Ebenen schwarz)
+@fragment fn fsSnap(in: VO) -> @location(0) vec4f { return vec4f(sceneAt(in.uv), 1.0); }
 @fragment fn fsDown0(in: VO) -> @location(0) vec4f {
   let px = 1.0 / vec2f(textureDimensions(src));
   // 4 Blöcke à 4 Taps, je Block Karis-gewichtet (1 / (1 + Helligkeit))
@@ -2858,8 +2845,24 @@ const WGSL_COMP = `${BIND_SP}
 @group(0) @binding(6) var dryT: texture_2d<f32>;
 @group(0) @binding(7) var sdfT: texture_2d<f32>;
 @group(0) @binding(8) var scene3: texture_2d<f32>;
-fn scene(uv: vec2f) -> vec3f { return (textureSample(fb, samp, uv).rgb + textureSample(dryT, samp, uv).rgb) * (1.0 - pv(W3_HIDE2D)) + textureSample(sdfT, samp, uv).rgb * sys.tint[3].w
+@group(0) @binding(9) var old: texture_2d<f32>;
+fn sceneN(uv: vec2f) -> vec3f { return (textureSample(fb, samp, uv).rgb + textureSample(dryT, samp, uv).rgb) * (1.0 - pv(W3_HIDE2D)) + textureSample(sdfT, samp, uv).rgb * sys.tint[3].w
   + textureSample(scene3, samp, uv).rgb * sys.tint[7].w; }
+// Übergang (P2.13, ab 2.15b im Composite): altes Standbild der ganzen Szene weicht der neuen nach Maske
+fn scene(uv: vec2f) -> vec3f {
+  let cN = sceneN(uv); let tp = sys.fx.w;
+  if (tp >= 0.999) { return cN; }
+  let tt = u32(round(sys.fx2.x)); let sd = sys.fx2.w;
+  let bs2 = vec2f(28.0) / sys.res; let bb = floor(uv / bs2); var ouv = uv;
+  if (tt == 3u) { ouv += (hash22(bb + vec2f(sd)) - 0.5) * bs2 * 8.0 * tp * tp; }
+  let oc = textureSampleLevel(old, samp, ouv, 0.0).rgb;
+  var m = tp;
+  if (tt == 1u) { let L = (1.0 - exp(-dot(oc, vec3f(0.3333)) * 2.0)) * 0.9; m = smoothstep(L, L + 0.1, tp * 1.1); }      // Luma-Wipe: Dunkles zuerst
+  else if (tt == 2u) { let p = vec2f((uv.x * 2.0 - 1.0) * sys.aspect, 1.0 - uv.y * 2.0); let Rr = tp * (sys.aspect + 1.3); m = 1.0 - smoothstep(Rr - 0.15, Rr, length(p - focal())); }   // Iris ab Bildfokus
+  else if (tt == 3u) { m = step(hash21(bb * 1.37 + vec2f(sd * 3.0)), tp * 1.05); }                                 // Datamosh: Blöcke rutschen, fallen
+  else if (tt == 4u) { let nz = fbm(uv * vec2f(sys.aspect, 1.0) * 5.0 + vec2f(sd)); m = smoothstep(nz - 0.04, nz + 0.04, tp * 1.2 - 0.1); }   // Auflösung
+  return mix(oc, cN, clamp(m, 0.0, 1.0));
+}
 // Interleaved Gradient Noise (Jimenez) als Dither – annähernd blaues Rauschen ohne Textur
 fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.06711056, 0.00583715)))); }
 @fragment fn fs(in: VO) -> @location(0) vec4f {
@@ -3877,7 +3880,7 @@ class Engine {
     this.pPhysCS = dev.createComputePipeline({ layout: 'auto', compute: { module: mPc, entryPoint: 'main' } });
     this.pPhys = rp(mPr, 'fs', F16);
     this.pSimShow = rp2(mSs, 'vsFull', 'triangle-list');
-    this.pDown0 = rp(mB, 'fsDown0', F16); this.pDown = rp(mB, 'fsDown', F16); this.pUp = rp(mB, 'fsUp', F16, 'vsFull', 'triangle-list', add);
+    this.pDown0 = rp(mB, 'fsDown0', F16); this.pSnap = rp(mB, 'fsSnap', F16); this.pDown = rp(mB, 'fsDown', F16); this.pUp = rp(mB, 'fsUp', F16, 'vsFull', 'triangle-list', add);
     // Probe: dasselbe Composite in 64×36 rgba8 → Readback für Qualitätscheck (Randomizer, Editor)
     this.pProbe = rp(mO, 'fs', 'rgba8unorm');
     this.probeTex = dev.createTexture({ size: [64, 36], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
@@ -3984,13 +3987,13 @@ class Engine {
   resize(w, h) {
     w = Math.max(16, w | 0); h = Math.max(16, h | 0);
     if (this.w === w && this.h === h) return;
-    this.w = w; this.h = h; this.canvas.width = w; this.canvas.height = h;
+    this.w = w; this.h = h; this.canvas.width = w; this.canvas.height = h; this.resizeN = (this.resizeN || 0) + 1;   // neue Texturen → laufender Übergang hat kein Standbild mehr
     const T = GPUTextureUsage, mkT = (tw, th) => this.dev.createTexture({ size: [Math.max(1, tw | 0), Math.max(1, th | 0)], format: 'rgba16float', usage: T.RENDER_ATTACHMENT | T.TEXTURE_BINDING | T.COPY_SRC });
     [...(this.fb || []), ...(this.rd || []), ...(this.bl || []), this.inj, this.dry, this.sdf, this.scene, this.sceneMS, this.depthMS].forEach(t => t && t.destroy());
     this.fb = [mkT(w, h), mkT(w, h)]; this.inj = mkT(w, h); this.dry = mkT(w, h); this.sdf = mkT(w / 2, h / 2);
     this.scene = mkT(w, h); this.scenePrevOn = true;
     if (this.old) this.old.destroy();
-    this.old = this.dev.createTexture({ size: [w, h], format: 'rgba16float', usage: T.TEXTURE_BINDING | T.COPY_DST });   // P2.13 Übergangs-Standbild
+    this.old = this.dev.createTexture({ size: [w, h], format: 'rgba16float', usage: T.TEXTURE_BINDING | T.RENDER_ATTACHMENT });   // Übergangs-Standbild (ganze Szene, linear)
     this.sceneMS = this.dev.createTexture({ size: [w, h], format: 'rgba16float', sampleCount: 4, usage: T.RENDER_ATTACHMENT });
     this.depthMS = this.dev.createTexture({ size: [w, h], format: 'depth24plus', sampleCount: 4, usage: T.RENDER_ATTACHMENT });
     this.rd = [mkT(w / 2, h / 2), mkT(w / 2, h / 2)];
@@ -3999,14 +4002,15 @@ class Engine {
     const v = t => t.createView();
     this.bgRd = this.rd.map(t => this.bg(this.pRd, [...this.sp, this.samp, v(t)]));
     this.bgGen = this.rd.map(t => this.bg(this.pGen, [...this.sp, this.sampR, v(this.histTex), v(t)]));
-    this.bgWarp = this.fb.map(t => this.bg(this.pWarp, [...this.sp, this.samp, v(t), v(this.inj), v(this.sdf), v(this.scene), v(this.old)]));
+    this.bgWarp = this.fb.map(t => this.bg(this.pWarp, [...this.sp, this.samp, v(t), v(this.inj), v(this.sdf), v(this.scene)]));
+    this.bgSnap = this.fb.map(t => this.bg(this.pSnap, [...this.sp, this.samp, v(t), v(this.dry), v(this.sdf), v(this.scene)]));
     this.bgDown0 = this.fb.map(t => this.bg(this.pDown0, [...this.sp, this.samp, v(t), v(this.dry), v(this.sdf), v(this.scene)]));
     this.bgSdf = this.fb.map(t => this.bg(this.pSdf, [...this.sp, this.samp, v(t)]));
     this.bgWorldCS = this.fb.map(t => this.bg(this.pWorldCS, [...this.sp, { buffer: this.camBuf }, { buffer: this.instBuf }, this.sampR, v(this.histTex), v(t)]));
     this.bgDown = this.bl.map((t, k) => k ? this.bg(this.pDown, [...this.sp, this.samp, v(this.bl[k - 1])]) : null);
     this.bgUp = this.bl.map((t, k) => k < this.bl.length - 1 ? this.bg(this.pUp, [...this.sp, this.samp, v(this.bl[k + 1])]) : null);
-    this.bgComp = this.fb.map(t => this.bg(this.pComp, [...this.sp, this.samp, v(t), v(this.bl[0]), v(this.palTex), v(this.dry), v(this.sdf), v(this.scene)]));
-    this.bgProbe = this.fb.map(t => this.bg(this.pProbe, [...this.sp, this.samp, v(t), v(this.bl[0]), v(this.palTex), v(this.dry), v(this.sdf), v(this.scene)]));   // eigenes Layout (layout: 'auto')
+    this.bgComp = this.fb.map(t => this.bg(this.pComp, [...this.sp, this.samp, v(t), v(this.bl[0]), v(this.palTex), v(this.dry), v(this.sdf), v(this.scene), v(this.old)]));
+    this.bgProbe = this.fb.map(t => this.bg(this.pProbe, [...this.sp, this.samp, v(t), v(this.bl[0]), v(this.palTex), v(this.dry), v(this.sdf), v(this.scene), v(this.old)]));   // eigenes Layout (layout: 'auto')
   }
   frame(params, t, dt, hist, stamps, ex) {
     const dev = this.dev, s = this.sys, q = dev.queue;
@@ -4032,8 +4036,9 @@ class Engine {
     if (ex.histTex) q.writeTexture({ texture: this.histTex }, ex.histTex, { bytesPerRow: 1024 }, [256, 8]);
     if (ex.wave) q.writeBuffer(this.waveBuf, 0, ex.wave);
     const enc = dev.createCommandEncoder();
-    if (ex.snap) enc.copyTextureToTexture({ texture: this.fb[this.cur] }, { texture: this.old }, [this.w, this.h]);   // P2.13 Standbild für den Übergang
     const pass = (view, load = 'clear', label = 'pass') => enc.beginRenderPass({ colorAttachments: [{ view, loadOp: load, clearValue: [0, 0, 0, 1], storeOp: 'store' }], timestampWrites: tw(label) });
+    // Standbild für den Übergang: letzte fertige Szene, bevor dieser Frame Ebenen/SDF/3D überschreibt
+    if (ex.snap) { const r = pass(this.old.createView(), 'clear', 'snap'); r.setPipeline(this.pSnap); r.setBindGroup(0, this.bgSnap[this.cur]); r.draw(3); r.end(); }
     const ptOn = params[PI['pt.amount']] > 0.001, rbOn = params[PI['rb.amount']] > 0.001;
     const g1 = params[PI['g1.amount']] > 0.001, g2 = params[PI['g2.amount']] > 0.001;
     if (ptOn) { const c = enc.beginComputePass({ timestampWrites: tw('partikel') }); c.setPipeline(this.pCompute); c.setBindGroup(0, this.bgCompute); c.dispatchWorkgroups(Math.ceil(this.N / 256)); c.end(); }
@@ -4908,6 +4913,7 @@ function loop(ts) {
   const ck = bus.clock, since = k => src.last[k] !== undefined ? Math.max(0, now - src.last[k]) : 9;
   rig.aspect = renderer ? renderer.w / renderer.h : 16 / 9;
   const camOut = rig.update(params, dt, ck, src.env('kick', now), evCount.kick !== lastCkRig, src.v.bassPitch ?? 0.5); lastCkRig = evCount.kick;
+  if (renderer && renderer.resizeN !== drama.resizeN) { drama.resizeN = renderer.resizeN; drama.trans = null; drama.snap = false; }   // Auflösung gewechselt (adaptiv/Fenster): Übergang abbrechen
   const fxOut = drama.update(dt, now, params, bus, src, analyzer, director, evCount);
   if (renderer) renderer.frame(params, now, dt, hist, stamps.buf, { fx: fxOut, snap: drama.takeSnap(), intensity, bassPitch: src.v.bassPitch ?? 0.5, bassLfoBi: src.v.bassLfoBi || 0,
     beat: ck.beatPos, bar: ck.barIndex + ck.barPhase, rph: ck.barPhase, bdur: 240 / (ck.bpm || 174), lfo: src.v.bassLfo ?? 0.5,
@@ -4933,7 +4939,13 @@ const toSrc = () => { stopSource(); startEl.classList.remove('hidden'); hud.clas
 $('hDbg').onclick = () => overlay.visible = !overlay.visible;
 const bpmNow = () => (analyzer ? analyzer.bpm : 174);
 let manIdx = 0;
-const selectPreset = d => { manIdx = (manIdx + d + PRESETS.length) % PRESETS.length; director.auto = false; director.select(PRESETS[manIdx], bpmNow()); };
+// ←/→ und 1–9 blättern in der aktuellen Stilfamilie (HUD «Stil» / G); alle Presets: Editor-Menü
+const famList = () => { const L = PRESETS.filter(p => (p.family || 'grime') === director.family); return L.length ? L : PRESETS; };
+const selectPreset = d => {
+  const L = famList(), cur = L.indexOf(director.next ? director.next.def : director.cur.def);   // Ziel des laufenden Morphs zählt
+  manIdx = d === 0 ? Math.max(0, Math.min(L.length - 1, manIdx)) : ((cur < 0 ? (d > 0 ? -1 : 0) : cur) + d + L.length) % L.length;
+  director.auto = false; director.select(L[manIdx], bpmNow()); toast(`${director.family} ${manIdx + 1}/${L.length}: ${L[manIdx].name}`);
+};
 const toastEl = $('toast'); let toastT = 0;
 const toast = t => { toastEl.textContent = t; toastEl.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('on'), 2600); };
 const edCtx = { director, src, renderer: () => renderer, bpm: () => bpmNow(), toast, randomize: () => randomize(), mutate: () => mutate(), check: () => renderer ? renderer.probe(QUALITY.probeTimeoutMs).then(() => new Promise(r => setTimeout(r, 300))).then(() => renderer.probe(QUALITY.probeTimeoutMs)) : Promise.resolve(null) };
@@ -5001,7 +5013,7 @@ addEventListener('keydown', e => {
   else if (k === 'm') mutate();
   else if (k === 's') favorite();
   else if (k === 'e' && startEl.classList.contains('hidden')) toggleEditor();
-  else if (k >= '1' && k <= '9') { manIdx = +k - 1 - 1; selectPreset(1); }
+  else if (k >= '1' && k <= '9') { manIdx = +k - 1; selectPreset(0); }
 });
 let idleT = 0;
 function poke() { hud.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => hud.classList.add('idle'), 3000); }
